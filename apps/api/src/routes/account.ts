@@ -1,10 +1,13 @@
+import { verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
-import { db, schema } from "../db";
+import { dataDb, db, schema } from "../db";
 import { requireSessionUser, requireUser } from "../lib/context";
 import { encrypt, newApiKey } from "../lib/crypto";
-import { badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { deleteProjectFiles } from "../lib/media-store";
+import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { fixedWindow } from "../lib/visitor";
 import { env } from "../env";
 import { isYepApiError } from "@openpromo/yepapi";
 import { getYep, monthSpend, monthStart, verifyYepKey } from "../lib/yep";
@@ -126,6 +129,29 @@ export async function accountRoutes(app: FastifyInstance) {
       }
       throw error;
     }
+  });
+
+  // Deletes the account and everything in it. Always asks for the password, so an unlocked browser
+  // is not enough.
+  const guessAllowed = fixedWindow(10, 15 * 60_000);
+  app.post("/account/delete", async (request) => {
+    const user = await requireSessionUser(request);
+    if (!guessAllowed(user.id)) throw new AppError(429, "rate_limited", "Too many attempts. Try again in 15 minutes.");
+    const { password } = parse(z.object({ password: z.string().min(1).max(200) }), request.body);
+    const [login] = await db
+      .select({ hash: schema.account.password })
+      .from(schema.account)
+      .where(and(eq(schema.account.userId, user.id), eq(schema.account.providerId, "credential")))
+      .limit(1);
+    if (!login?.hash || !(await verifyPassword({ hash: login.hash, password }))) throw badRequest("That password is not right.");
+
+    // Project data first: if this stops halfway the account is still there to try again from.
+    const projects = await dataDb.delete(schema.projects).where(eq(schema.projects.userId, user.id)).returning({ id: schema.projects.id });
+    await dataDb.delete(schema.apiCache).where(eq(schema.apiCache.userId, user.id));
+    for (const project of projects) await deleteProjectFiles(project.id);
+    // Sessions, keys, settings, usage and connected agents go with the user row.
+    await db.delete(schema.user).where(eq(schema.user.id, user.id));
+    return { ok: true };
   });
 
   app.get("/api-keys", async (request) => {

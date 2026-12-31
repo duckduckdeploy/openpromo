@@ -17,4 +17,6 @@ export const signUp = (name: string, email: string, password: string) =>
 export const changePassword = (currentPassword: string, newPassword: string) =>
   api("/auth/change-password", { method: "POST", body: { currentPassword, newPassword, revokeOtherSessions: true } });
 
+export const deleteAccount = (password: string) => api("/account/delete", { method: "POST", body: { password } });
+
 export const signOut = () => api("/auth/sign-out", { method: "POST", body: {} });

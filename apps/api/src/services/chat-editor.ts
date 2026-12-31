@@ -42,6 +42,7 @@ export function backfillRecipes(spec: CreationSpec, jobs: MadeJob[]): void {
       castIds: spec.cast.filter((c) => castText.includes(`Keep ${c.name}`) || castText.includes(` and ${c.name} exactly`)).map((c) => c.id),
       referenceAssetIds: [],
       allowText: false,
+      take: 0,
     };
   }
 }
@@ -111,7 +112,8 @@ function specSummary(spec: CreationSpec): string {
 function remake(ref: MediaRef, change: { visual?: string; motion?: string; newFrame?: boolean }): boolean {
   const recipe = ref.generate ?? ref.made;
   if (!recipe) return false;
-  const next = { ...recipe };
+  // A new take, so asking for a change that ends in the same words still gives a new result.
+  const next = { ...recipe, take: recipe.take + 1 };
   if (next.kind === "video") {
     if (change.visual) next.keyframe = change.visual;
     if (change.motion) next.prompt = change.motion;

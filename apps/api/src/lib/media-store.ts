@@ -117,7 +117,7 @@ export async function saveAsset(input: NewAsset) {
 
   if (objectStorageEnabled()) await putObject(relative, bytes, mime);
 
-  const [row] = await dataDb
+  const insert = dataDb
     .insert(schema.assets)
     .values({
       id,
@@ -139,7 +139,15 @@ export async function saveAsset(input: NewAsset) {
       creationId: input.creationId ?? null,
     })
     .returning();
-  return row!;
+  try {
+    const [row] = await insert;
+    return row!;
+  } catch (error) {
+    // Its project was deleted meanwhile, for example: a file no row points at would stay for ever.
+    await rm(full, { force: true });
+    if (objectStorageEnabled()) await deleteObject(relative).catch(() => {});
+    throw error;
+  }
 }
 
 export type Asset = typeof schema.assets.$inferSelect;

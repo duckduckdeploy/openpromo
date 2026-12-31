@@ -125,6 +125,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
       options: { aspectRatio: nearestAspectRatio(imageModel, width, height) ?? "1:1" },
       referenceAssetIds: castRefs.length ? castRefs : referencesFor(ctx),
       name: `Keyframe: ${ref.generate.keyframe.slice(0, 70)}`,
+      take: ref.generate.take,
     });
     ref.generate.sourceAssetId = frame.id;
   }
@@ -162,6 +163,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
     // A first frame must already have the clip's shape, or the model pads or crops it on its own.
     referenceSize: kind === "video" && ref.generate.sourceAssetId ? (width >= height ? { width: 1280, height: 720 } : { width: 720, height: 1280 }) : undefined,
     name: ref.generate.prompt.slice(0, 80),
+    take: ref.generate.take,
   });
   ref.assetId = asset.id;
   ref.made = ref.generate;

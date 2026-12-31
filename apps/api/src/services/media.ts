@@ -30,6 +30,8 @@ export type GenerateRequest = {
   referenceSize?: { width: number; height: number };
   /** A name for the library. */
   name?: string;
+  /** A higher number asks for another result of the same request (GenerateSpec.take). */
+  take?: number;
   /** Pay again even if the same request was made before. */
   fresh?: boolean;
 };
@@ -37,7 +39,7 @@ export type GenerateRequest = {
 const ASSET_KIND: Record<MediaKind, AssetKind> = { image: "image", video: "video", speech: "audio", music: "audio" };
 
 function cacheKey(request: GenerateRequest, model: string): string {
-  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort()]);
+  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort(), ...(request.take ? [request.take] : [])]);
   return createHash("sha256").update(payload).digest("hex").slice(0, 40);
 }
 

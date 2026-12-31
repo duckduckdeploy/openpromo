@@ -118,6 +118,8 @@ services:
     depends_on: [app, web, api]
     environment:
       OPENPROMO_DOMAIN: ${OPENPROMO_DOMAIN:-}
+      # What the main domain opens: "dashboard", or "site" for OpenPromo's public site.
+      OPENPROMO_HOME: ${OPENPROMO_HOME:-dashboard}
     ports:
       - "80:80"
       - "443:443"

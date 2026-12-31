@@ -27,7 +27,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           Media files: logos and pictures read from your website, files you upload, AI pictures, voice and music made for
-          you, and the images and videos you render. They are kept until you delete them or the project.
+          you, and the images and videos you render. They are kept until you delete them, the project or your account.
         </li>
         <li>Your ideas and creations, and a log of each paid call with its cost, so you can see what you spent.</li>
       </ul>

@@ -1,7 +1,7 @@
 "use client";
 
 import type { MediaRef } from "@openpromo/shared";
-import { Clapperboard, ImagePlus, Sparkles, Upload, X } from "lucide-react";
+import { Clapperboard, ImagePlus, RefreshCw, Sparkles, Upload, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { type Asset, assetUrl, useAssets } from "@/lib/hooks";
@@ -99,7 +99,7 @@ export function MediaPicker({
             onChange({
               assetId: null,
               made: null,
-              generate: { kind: "video", prompt: "Slow, gentle camera push-in with subtle natural motion. Keep the subject as it is.", model: null, sourceAssetId: selected.id, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false },
+              generate: { kind: "video", prompt: "Slow, gentle camera push-in with subtle natural motion. Keep the subject as it is.", model: null, sourceAssetId: selected.id, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 },
               fit: "cover",
               focus: null,
               keepAudio: false,
@@ -108,6 +108,17 @@ export function MediaPicker({
           }
         >
           <Clapperboard className="size-4" aria-hidden /> Animate it (AI clip, about $0.66)
+        </Button>
+      )}
+      {value?.assetId && value.made && !libraryOnly && (
+        <Button
+          className="mt-2"
+          size="sm"
+          variant="ghost"
+          title="Made at the next render. The one you have now stays in the library."
+          onClick={() => onChange({ ...value, assetId: null, generate: { ...value.made!, take: value.made!.take + 1 } })}
+        >
+          <RefreshCw className="size-4" aria-hidden /> {value.made.kind === "video" ? "Try another clip (about $0.66)" : "Try another picture (about $0.05)"}
         </Button>
       )}
       {value?.assetId && !libraryOnly && (
@@ -183,7 +194,7 @@ export function MediaPicker({
                   size="sm"
                   disabled={!prompt.trim()}
                   onClick={() => {
-                    onChange({ assetId: null, made: null, generate: { kind: "image", prompt: prompt.trim(), model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false }, fit: "cover", focus: null, keepAudio: false, motion: "none" });
+                    onChange({ assetId: null, made: null, generate: { kind: "image", prompt: prompt.trim(), model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 }, fit: "cover", focus: null, keepAudio: false, motion: "none" });
                     setOpen(false);
                   }}
                 >

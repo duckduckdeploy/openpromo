@@ -198,13 +198,13 @@ Your previous draft was unusable: ${problems.join("; ")}. Write the whole thing 
     if (["layout", "screens", "motion-text"].includes(r)) {
       const id = assetRef(s.picture, known);
       const gen = s.picture.trim().startsWith("generate:") ? s.picture.trim().slice(9).trim() : "";
-      media = id ? { assetId: id } : gen && r === "layout" ? { generate: { kind: "image", prompt: gen, model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false } } : null;
+      media = id ? { assetId: id } : gen && r === "layout" ? { generate: { kind: "image", prompt: gen, model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 } } : null;
     } else if (s.visual.trim()) {
       const still = !videoClips;
       media = {
         generate: still
-          ? { kind: "image", prompt: s.visual, model: null, sourceAssetId: null, keyframe: null, castIds, referenceAssetIds: product ? [product] : [], allowText: r === "ai-poster" }
-          : { kind: "video", prompt: s.motion || "Subtle natural motion, gentle camera move", model: null, sourceAssetId: null, keyframe: s.visual, castIds, referenceAssetIds: product ? [product] : [], allowText: false },
+          ? { kind: "image", prompt: s.visual, model: null, sourceAssetId: null, keyframe: null, castIds, referenceAssetIds: product ? [product] : [], allowText: r === "ai-poster", take: 0 }
+          : { kind: "video", prompt: s.motion || "Subtle natural motion, gentle camera move", model: null, sourceAssetId: null, keyframe: s.visual, castIds, referenceAssetIds: product ? [product] : [], allowText: false, take: 0 },
         keepAudio: videoClips && keepAudio,
         motion: r === "stills-motion" ? (s.camera === "none" ? "push-in" : s.camera) : "none",
       };

@@ -19,9 +19,20 @@
 	}
 }
 
+# What the main domain opens (OPENPROMO_HOME). "dashboard" sends the front page to the app and keeps
+# the docs and the rest of the site reachable, but out of search engines: it is OpenPromo's own site.
+(home-dashboard) {
+	redir / https://app.{$OPENPROMO_DOMAIN}/ 302
+	header X-Robots-Tag "noindex"
+	import proxy web:3101
+}
+(home-site) {
+	import proxy web:3101
+}
+
 {$OPENPROMO_DOMAIN} {
 	import common
-	import proxy web:3101
+	import home-{$OPENPROMO_HOME:dashboard}
 }
 
 app.{$OPENPROMO_DOMAIN} {

@@ -8,7 +8,7 @@ import { useBalance } from "@/components/balance";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge, Button, Card, CardHeader, ErrorNote, Field, Input, PageHeader, Spinner, Stat, Table } from "@/components/ui";
 import { api, dateTime, num, usd } from "@/lib/api";
-import { changePassword, type Me } from "@/lib/auth";
+import { changePassword, deleteAccount, type Me } from "@/lib/auth";
 import { useMe } from "@/lib/hooks";
 
 type Usage = {
@@ -484,6 +484,46 @@ function PasswordCard() {
   );
 }
 
+function DeleteAccountCard() {
+  const [open, setOpen] = useState(false);
+  const [password, setPassword] = useState("");
+  const remove = useMutation({
+    mutationFn: () => deleteAccount(password),
+    // A full page load, so nothing of the account stays in memory.
+    onSuccess: () => window.location.assign("/sign-up"),
+  });
+  const close = () => {
+    setOpen(false);
+    setPassword("");
+    remove.reset();
+  };
+  return (
+    <Card>
+      <CardHeader title="Delete account" description="Deletes your account, projects, files, keys and usage history for good. Your YepAPI account is not affected." />
+      <div className="p-4">
+        <Button variant="danger" onClick={() => setOpen(true)}>
+          Delete account
+        </Button>
+      </div>
+      <ConfirmDialog
+        open={open}
+        onClose={close}
+        onConfirm={() => remove.mutate()}
+        title="Delete your account?"
+        confirmLabel="Delete everything"
+        danger
+        pending={remove.isPending || remove.isSuccess}
+        error={remove.error}
+      >
+        <p className="mb-3">Every project and file is deleted, finished videos included. Download what you want to keep first. It cannot be undone.</p>
+        <Field label="Your password">
+          <Input value={password} onChange={(event) => setPassword(event.target.value)} type="password" autoComplete="current-password" />
+        </Field>
+      </ConfirmDialog>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const me = useMe();
   if (!me.data) return <Spinner />;
@@ -498,6 +538,7 @@ export default function SettingsPage() {
         <ConnectedAppsCard />
         <ApiKeysCard />
         <PasswordCard />
+        <DeleteAccountCard />
       </div>
     </>
   );

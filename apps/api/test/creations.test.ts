@@ -265,6 +265,31 @@ describe("ideas and creations", () => {
     expect(data.recent.filter((r: any) => r.endpoint === "/v1/media/status" && r.costUsd > 0), userId).toHaveLength(1);
   });
 
+  it("makes a different picture from the same words when another take is asked for", { timeout: 60_000 }, async () => {
+    const { api, id } = await pictureCarousel(1);
+    const render = async () => {
+      await api.ok("POST", `/creations/${id}/renders`, {});
+      await runQueued("render.run");
+      return (await api.ok("GET", `/creations/${id}`)).spec;
+    };
+    const before = submits();
+    const spec = await render();
+    const first = spec.scenes[0].background;
+    // The same take again costs nothing; the next one is a new picture, and the old one is kept.
+    const again = async (take: number) => {
+      spec.scenes[0].background = { ...first, assetId: null, generate: { ...first.made, take } };
+      await api.ok("PUT", `/creations/${id}`, { spec });
+      return (await render()).scenes[0].background;
+    };
+    expect((await again(0)).assetId).toBe(first.assetId);
+    expect(submits() - before).toBe(1);
+    const other = await again(1);
+    expect(other).toMatchObject({ generate: null, made: { prompt: first.made.prompt, take: 1 } });
+    expect(other.assetId).not.toBe(first.assetId);
+    expect(submits() - before).toBe(2);
+    expect((await api.request("GET", `/api/assets/${first.assetId}/file`)).status).toBe(200);
+  });
+
   it("makes a picture that two scenes share once", { timeout: 60_000 }, async () => {
     const { api, id } = await pictureCarousel(2);
     const { spec } = await api.ok("GET", `/creations/${id}`);

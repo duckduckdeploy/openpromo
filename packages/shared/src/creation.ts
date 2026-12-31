@@ -31,6 +31,8 @@ const generateSpec = z.object({
       referenceAssetIds: z.array(z.string()).max(3).default([]),
       /** Picture only: the model may draw lettering (designed posters); the words are checked afterwards. */
       allowText: z.boolean().default(false),
+      /** Goes up to ask for a different result from the same words; the same take is reused, not paid for again. */
+      take: z.number().int().min(0).max(10_000).default(0),
 });
 export type GenerateSpec = z.infer<typeof generateSpec>;
 

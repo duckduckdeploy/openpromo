@@ -115,6 +115,12 @@ export default function RestApiPage() {
               Set the monthly limit in dollars, or remove it. Body: {code('{ "monthlyBudgetUsd": number | null }')}. Dashboard only.
             </span>,
           ],
+          [
+            'POST /api/account/delete',
+            <span key="da">
+              Delete the account with every project, file and key. Body: {code('{ "password": string }')}. Dashboard only.
+            </span>,
+          ],
         ]}
       />
 
