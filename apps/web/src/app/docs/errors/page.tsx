@@ -45,6 +45,7 @@ export default function ErrorsPage() {
           ['bad_request', '400', 'The request cannot be done as asked, for example a format the creation type does not support, or a render while checks have errors. The message says what to change.'],
           ['not_found', '404', 'The project, idea, creation, render or asset does not exist, or belongs to another account.'],
           ['conflict', '409', 'Something is still running: the website is being read, the brand profile is not ready yet, or the creation is rendering. Wait and try again.'],
+          ['out_of_date', '409', 'The creation changed after you read it: another edit, a chat change or a finished render. Read it again, then make your edit on the new copy.'],
           ['payload_too_large', '413', 'The upload is over 200 MB, or the JSON body is over 1 MB.'],
           ['rate_limited', '429', 'Too many requests from your address. Wait a little.'],
         ]}

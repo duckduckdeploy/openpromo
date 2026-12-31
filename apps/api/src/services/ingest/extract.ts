@@ -80,7 +80,8 @@ const normaliseText = (s: string) =>
     .replace(/[‘’]/g, "'")
     .replace(/[“”]/g, '"')
     .replace(/[–—]/g, "-")
-    .replace(/[^a-z0-9$%€£'"\-.,!? ]+/g, " ")
+    // Letters and digits of every script: an English-only list would drop a Greek or Japanese quote whole.
+    .replace(/[^\p{L}\p{M}\p{N}$%€£'"\-.,!? ]+/gu, " ")
     .replace(/\s+/g, " ")
     .trim();
 

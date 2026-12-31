@@ -12,18 +12,25 @@
 	}
 }
 
+# The visitor's address for rate limits. Set here, so a header of the same name from outside is dropped.
+(proxy) {
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
 {$OPENPROMO_DOMAIN} {
 	import common
-	reverse_proxy web:3101
+	import proxy web:3101
 }
 
 app.{$OPENPROMO_DOMAIN} {
 	import common
 	header X-Frame-Options "DENY"
-	reverse_proxy app:3200
+	import proxy app:3200
 }
 
 api.{$OPENPROMO_DOMAIN} {
 	import common
-	reverse_proxy api:4100
+	import proxy api:4100
 }

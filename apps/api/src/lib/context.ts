@@ -6,7 +6,7 @@ import { sha256 } from "./crypto";
 import { AppError, notFound, unauthorized } from "./errors";
 import { userForAccessToken } from "../services/oauth";
 
-/** How the request authenticated. Only "session" may manage keys, Google links and connected apps. */
+/** How the request authenticated. Only "session" may manage keys, the spending limit and connected apps. */
 export type AuthedUser = { id: string; email: string; name: string; via: "session" | "api_key" | "oauth" };
 
 function toHeaders(request: FastifyRequest): Headers {

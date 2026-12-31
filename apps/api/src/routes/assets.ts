@@ -7,13 +7,20 @@ import { z } from "zod";
 import { dataDb, schema } from "../db";
 import type { AssetRole } from "../db/data-schema";
 import { requireProject, requireUser } from "../lib/context";
-import { badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { isSignedAssetRequest } from "../lib/asset-links";
+import { badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { deleteAsset, localFile, saveAsset } from "../lib/media-store";
 import { publicUrl } from "../lib/object-storage";
 
 const UPLOAD_ROLES = ["logo", "product", "photo", "screenshot", "background", "broll", "music", "voice"] as const satisfies readonly AssetRole[];
 const UPLOAD_TYPES = /^(image\/(png|jpeg|webp|svg\+xml|gif)|video\/(mp4|webm)|audio\/(mpeg|wav|mp4))$/;
 const MAX_UPLOAD = 200 * 1024 * 1024;
+
+async function findAsset(assetId: string) {
+  const [asset] = await dataDb.select().from(schema.assets).where(eq(schema.assets.id, uuidParam(assetId, "Asset"))).limit(1);
+  if (!asset) throw notFound("Asset");
+  return asset;
+}
 
 async function requireAsset(userId: string, assetId: string) {
   const [asset] = await dataDb
@@ -53,10 +60,12 @@ export async function assetRoutes(app: FastifyInstance) {
   });
 
   // The file itself. With a CDN (MEDIA_PUBLIC_URL), viewing redirects there; downloads, and installs
-  // without one, stream from this server. Range requests are answered so videos can seek.
+  // without one, stream from this server. Range requests are answered so videos can seek. A signed
+  // link (lib/asset-links.ts) opens its one file without signing in.
   app.get<{ Params: { assetId: string } }>("/assets/:assetId/file", async (request, reply) => {
-    const user = await requireUser(request);
-    const asset = await requireAsset(user.id, request.params.assetId);
+    const asset = isSignedAssetRequest(request.params.assetId, request.query as Record<string, unknown>)
+      ? await findAsset(request.params.assetId)
+      : await requireAsset((await requireUser(request)).id, request.params.assetId);
     const download = (request.query as { download?: string }).download === "1";
     const cdn = download ? null : publicUrl(asset.path);
     if (cdn) return reply.header("cache-control", "private, max-age=3600").redirect(cdn, 302);
@@ -105,7 +114,7 @@ export async function assetRoutes(app: FastifyInstance) {
   app.patch<{ Params: { assetId: string } }>("/assets/:assetId", async (request) => {
     const user = await requireUser(request);
     const asset = await requireAsset(user.id, request.params.assetId);
-    const input = parse(z.object({ name: z.string().trim().min(1).max(200).optional(), role: z.enum(UPLOAD_ROLES).optional() }), request.body);
+    const input = parseChanges(z.object({ name: z.string().trim().min(1).max(200).optional(), role: z.enum(UPLOAD_ROLES).optional() }), request.body);
     const [updated] = await dataDb.update(schema.assets).set(input).where(eq(schema.assets.id, asset.id)).returning();
     return { ok: true, data: updated };
   });

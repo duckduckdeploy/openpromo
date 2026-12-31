@@ -1,7 +1,7 @@
 import { brandProfile, contrast, creationSpec } from "@openpromo/shared";
 import { describe, expect, it } from "vitest";
 import { CAPTION_PRESET_KEYS } from "@openpromo/shared";
-import { CAPTION_RECIPES, captionCues, captionLimits, checkCreation, ensureContrast, imageDocument, toSrt, videoDocument } from "./index";
+import { FIT_SCRIPT, googleFontsHrefs, CAPTION_RECIPES, captionCues, captionLimits, checkCreation, ensureContrast, imageDocument, toSrt, videoDocument } from "./index";
 import { spokenWeight, timeWords } from "./captions";
 
 const brand = brandProfile.parse({
@@ -97,6 +97,25 @@ describe("documents", () => {
     expect(html).toContain("Acme &lt;Bakery&gt;");
   });
 
+  it("never writes anything but a hex colour into the stylesheet", () => {
+    const evil = "</style><script>alert(1)</script>";
+    expect(creationSpec.safeParse({ ...spec, colors: { accent: evil } }).success).toBe(false);
+    expect(creationSpec.safeParse({ ...spec, scenes: [{ ...spec.scenes[0], id: "../../evil" }] }).success).toBe(false);
+    // Creations saved before that rule are not parsed again before drawing.
+    const html = imageDocument({ brand, spec: { ...spec, colors: { accent: evil, primary: "#123456" } }, format: "square", assets: { files: {} } });
+    expect(html).not.toContain(evil);
+    expect(html).toContain("--primary: #123456");
+    // The preview's policy allows this one script by its hash, so it must be the only one.
+    expect(html.match(/<script>/g)).toHaveLength(1);
+    expect(html).toContain(`<script>${FIT_SCRIPT}</script>`);
+  });
+
+  it("asks Google for each font on its own, so an unknown name spoils only itself", () => {
+    const hrefs = googleFontsHrefs(brand);
+    expect(hrefs).toHaveLength(3);
+    for (const href of hrefs) expect(href.match(/family=/g)).toHaveLength(1);
+  });
+
   it("builds a Hyperframes composition with timed clips, audio and a registered timeline", () => {
     const html = videoDocument({
       brand,
@@ -166,6 +185,30 @@ describe("checks", () => {
     });
     const ids = checkCreation({ type: "reel", spec, brand }).map((c) => c.id);
     expect(ids).toEqual(expect.arrayContaining(["media-missing", "generic-phrase", "figure-unverified", "point-unknown", "hook-missing", "cta-missing"]));
+  });
+
+  it("compares whole figures, not parts of them", () => {
+    const flagged = (headline: string, page: string) => {
+      const spec = creationSpec.parse({ scenes: [{ id: "a", layout: "statement", text: { headline } }] });
+      return checkCreation({ type: "image", spec, brand, pages: [page] }).some((c) => c.id === "figure-unverified");
+    };
+    expect(flagged("Only $9", "Plans from $99 a month")).toBe(true);
+    expect(flagged("5% fewer returns", "95% of customers come back")).toBe(true);
+    expect(flagged("Only $99.", "Plans from $99.00 a month")).toBe(false);
+    expect(flagged("1,200 customers", "Loved by 1200 customers")).toBe(false);
+  });
+
+  it("checks poster lettering and the post caption too", () => {
+    const spec = creationSpec.parse({
+      scenes: [{ id: "a", layout: "full", text: {}, media: { generate: { kind: "image", prompt: 'Poster with the words "Save 90%"', allowText: true } } }],
+    });
+    const checks = checkCreation({ type: "image", spec, brand, caption: "A seamless way to buy bread" });
+    expect(checks.map((c) => c.id)).toEqual(expect.arrayContaining(["figure-unverified", "generic-phrase"]));
+  });
+
+  it("only warns about a selling point that was deleted from the brand", () => {
+    const spec = creationSpec.parse({ scenes: [{ id: "a", layout: "statement", text: { headline: "Fresh" }, pointIds: ["gone"] }] });
+    expect(checkCreation({ type: "image", spec, brand }).find((c) => c.id === "point-unknown")?.level).toBe("warning");
   });
 
   it("reads number words on the site as figures", () => {

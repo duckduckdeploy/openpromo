@@ -50,8 +50,8 @@ const GROUNDED = {
   body: 'OpenPromo reads your site into a brand profile first. Each selling point keeps the sentence it came from, and figures that are not on your website are flagged before you render.',
 };
 const REAL_TEXT = {
-  title: 'Real text, never drawn by AI',
-  body: 'Headlines and captions are real text in your brand fonts, rendered from templates, so there is no garbled lettering. AI makes the pictures, clips, characters, voice and music.',
+  title: 'Real text in your fonts',
+  body: 'Headlines and captions are real text in your brand fonts, rendered from templates, so there is no garbled lettering. AI makes the pictures, clips, characters, voice and music; only the poster templates let it draw lettering.',
 };
 const AGENTS = {
   title: 'Made for agents too',
@@ -151,12 +151,12 @@ export const comparisons: Comparison[] = [
     h1: 'Arcads Alternative',
     seoTitle: 'Arcads Alternative: Open-Source Promo Videos',
     description:
-      'An open-source Arcads alternative for brands that want promo videos without AI actors: reels and ads from your website, with voiceover. Self-hosted.',
+      'An open-source Arcads alternative for brands that want promo videos built from their own website: reels and ads with voiceover and captions. Self-hosted.',
     summary: 'OpenPromo compared with Arcads: scene-based promo videos from your website, next to AI-actor video ads.',
     headline: 'Promo videos that show your product, not an actor.',
     intro: [
       'Arcads makes UGC-style video ads in which AI actors read your script to camera. It is closed source, runs in the cloud and is sold as subscription plans.',
-      'OpenPromo takes another route: scene-based videos with your own screens, your selling points as on-screen text, an AI voiceover and music. There are no avatars or actors.',
+      'OpenPromo takes another route: scene-based videos with your own screens, your selling points as on-screen text, an AI voiceover and music. Some templates add short AI clips of a person talking to camera, but there is no library of actors to choose from.',
     ],
     rows: [
       { label: 'Main focus', openpromo: 'Reels and promo videos with on-screen text', them: 'Video ads with AI actors' },
@@ -174,12 +174,12 @@ export const comparisons: Comparison[] = [
     faqs: [
       {
         question: 'Does OpenPromo have AI actors?',
-        answer: ['No. OpenPromo makes scene-based videos: text, your screenshots and pictures, an AI voiceover and music.'],
+        answer: ['There is no library of actors to pick from. Most videos are scenes with text, your screenshots and pictures, an AI voiceover and music. The on-camera templates add short AI clips of a person speaking to camera.'],
       },
       {
         question: 'Creatify vs Arcads: where does OpenPromo fit?',
         answer: [
-          'Both are hosted tools for video ads with AI people on screen. OpenPromo is open source and self-hostable, and makes brand posts and promo videos from your website without avatars. See also the [Creatify alternative](/compare/creatify-alternative) page.',
+          'Both are hosted tools for video ads with AI people on screen. OpenPromo is open source and self-hostable, and makes brand posts and promo videos from your website; a few of its templates use short AI clips of a person speaking, but it has no avatar library. See also the [Creatify alternative](/compare/creatify-alternative) page.',
         ],
       },
     ],

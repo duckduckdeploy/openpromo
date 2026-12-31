@@ -35,7 +35,7 @@ export const videoKinds = [
 export const pipeline = [
   { title: 'A storyboard, not a black box', body: 'Each video is a list of scenes: layout, on-screen text, picture, narration and duration. You can edit every field.' },
   { title: 'Checks before rendering', body: 'A missing hook or call to action, voiceover pace, reading time, hype words and figures not found on your website are flagged.' },
-  { title: 'Scenes as HTML and CSS', body: 'Ten scene layouts are rendered as web pages in headless Chrome, with your brand fonts and colors.' },
+  { title: 'Scenes as HTML and CSS', body: 'Eleven scene layouts are rendered as web pages in headless Chrome, with your brand fonts and colors.' },
   { title: 'Video with Hyperframes and FFmpeg', body: 'Hyperframes (Apache-2.0) turns the scenes into frames, and FFmpeg adds voice, music and captions and writes the MP4.' },
   { title: 'Files you keep', body: 'Each render gives an MP4, a poster thumbnail and an SRT caption file, saved in your library.' },
 ];

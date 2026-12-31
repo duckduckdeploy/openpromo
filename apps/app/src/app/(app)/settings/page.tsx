@@ -8,7 +8,7 @@ import { useBalance } from "@/components/balance";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { Badge, Button, Card, CardHeader, ErrorNote, Field, Input, PageHeader, Spinner, Stat, Table } from "@/components/ui";
 import { api, dateTime, num, usd } from "@/lib/api";
-import type { Me } from "@/lib/auth";
+import { changePassword, type Me } from "@/lib/auth";
 import { useMe } from "@/lib/hooks";
 
 type Usage = {
@@ -442,6 +442,48 @@ function ConnectedAppsCard() {
   );
 }
 
+function PasswordCard() {
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const save = useMutation({
+    mutationFn: () => changePassword(current, next),
+    onSuccess: () => {
+      setCurrent("");
+      setNext("");
+    },
+  });
+  return (
+    <Card>
+      <CardHeader title="Password" description="Changing it signs you out everywhere else." />
+      <form
+        className="flex flex-wrap items-end gap-2 p-4"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <div className="min-w-48 flex-1">
+          <Field label="Current password">
+            <Input value={current} onChange={(event) => setCurrent(event.target.value)} type="password" autoComplete="current-password" required />
+          </Field>
+        </div>
+        <div className="min-w-48 flex-1">
+          <Field label="New password (8 characters or more)">
+            <Input value={next} onChange={(event) => setNext(event.target.value)} type="password" autoComplete="new-password" minLength={8} required />
+          </Field>
+        </div>
+        <Button type="submit" loading={save.isPending}>
+          Change password
+        </Button>
+        {save.isSuccess && <span className="pb-2 text-[13px] text-pos">Changed</span>}
+        <div className="w-full">
+          <ErrorNote error={save.error} />
+        </div>
+      </form>
+    </Card>
+  );
+}
+
 export default function SettingsPage() {
   const me = useMe();
   if (!me.data) return <Spinner />;
@@ -455,6 +497,7 @@ export default function SettingsPage() {
         {me.data.links && <AgentCard links={me.data.links} />}
         <ConnectedAppsCard />
         <ApiKeysCard />
+        <PasswordCard />
       </div>
     </>
   );

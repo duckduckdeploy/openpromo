@@ -23,8 +23,9 @@ export default function McpToolsPage() {
       </p>
       <Callout tone="cost" title="What spends">
         <p>
-          Reading and editing are free. Five tools can spend from your YepAPI key: <code>create_project</code>,{' '}
-          <code>refresh_brand</code>, <code>generate_ideas</code>, <code>create_creation</code> and <code>render_creation</code>.
+          Reading and editing by hand are free. Six tools can spend from your YepAPI key: <code>create_project</code>,{' '}
+          <code>refresh_brand</code>, <code>generate_ideas</code>, <code>create_creation</code>,{' '}
+          <code>chat_edit_creation</code> and <code>render_creation</code>.
           Prices are typical figures from the tool descriptions; your monthly limit refuses any call that would cross it.
         </p>
       </Callout>
@@ -58,8 +59,8 @@ export default function McpToolsPage() {
           errors with <code>update_creation</code>.
         </li>
         <li>
-          <code>render_creation</code>, then poll <code>get_render</code>. Download files from{' '}
-          <code>/api/assets/&#123;id&#125;/file</code> with the same key.
+          <code>render_creation</code>, then poll <code>get_render</code>. When it is done it returns a link to each file;
+          the links open without signing in and work for 24 hours.
         </li>
       </ol>
     </DocArticle>

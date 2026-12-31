@@ -71,8 +71,8 @@ export async function runMediaJob(yep: YepApi, request: MediaQueueParams, option
       failures = 0;
     } catch (error) {
       // Polling is free and the job keeps running upstream, so a status outage (5xx, network,
-      // 429) is waited out until the deadline instead of failing the whole render.
-      if (!(error instanceof YepApiError) || !error.isRetryable || Date.now() > deadline) throw error;
+      // 429, a slow answer) is waited out until the deadline instead of failing the whole render.
+      if (!(error instanceof YepApiError) || !(error.isRetryable || error.isTimeout) || Date.now() > deadline) throw error;
       failures++;
       await sleep(Math.min(30_000, pollMs * 2 ** Math.min(failures, 4)), options.signal);
       continue;

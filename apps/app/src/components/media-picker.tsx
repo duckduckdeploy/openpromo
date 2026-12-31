@@ -31,12 +31,17 @@ export function MediaPicker({
   onChange,
   label,
   allowVideo = false,
+  libraryOnly = false,
+  uploadRole = "photo",
 }: {
   projectId: string;
   value: MediaRef | null;
   onChange: (ref: MediaRef | null) => void;
   label: string;
   allowVideo?: boolean;
+  /** Files only: no AI picture and no cropping choice (the logo). */
+  libraryOnly?: boolean;
+  uploadRole?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [prompt, setPrompt] = useState(value?.generate?.prompt ?? "");
@@ -105,7 +110,7 @@ export function MediaPicker({
           <Clapperboard className="size-4" aria-hidden /> Animate it (AI clip, about $0.66)
         </Button>
       )}
-      {value?.assetId && (
+      {value?.assetId && !libraryOnly && (
         <label className="mt-2 flex items-center gap-2 text-xs text-muted">
           <input type="checkbox" checked={value.fit === "contain"} onChange={(e) => onChange({ ...value, fit: e.target.checked ? "contain" : "cover" })} className="accent-[var(--color-accent)]" />
           Show the whole picture (no cropping)
@@ -137,7 +142,7 @@ export function MediaPicker({
                     setUploading(true);
                     setUploadError(null);
                     try {
-                      const asset = await uploadAsset(projectId, file, "photo");
+                      const asset = await uploadAsset(projectId, file, uploadRole);
                       await queryClient.invalidateQueries({ queryKey: ["assets", projectId] });
                       pick(asset);
                     } catch (error) {
@@ -168,7 +173,7 @@ export function MediaPicker({
                   ))}
                 </div>
               )}
-              <div className="mt-5 border-t border-line pt-4">
+              {!libraryOnly && <div className="mt-5 border-t border-line pt-4">
                 <Field label="Or describe a new AI picture" hint="Made when you render (about $0.04–0.20). Pictures never contain text; your words are set in your fonts.">
                   <Textarea value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="e.g. a sunlit café counter with a pour-over in progress, soft morning light" rows={2} />
                 </Field>
@@ -184,7 +189,7 @@ export function MediaPicker({
                 >
                   <Sparkles className="size-4" aria-hidden /> Use this description
                 </Button>
-              </div>
+              </div>}
             </div>
           </div>
         </div>

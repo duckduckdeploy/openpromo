@@ -13,4 +13,8 @@ export const signIn = (email: string, password: string) =>
 export const signUp = (name: string, email: string, password: string) =>
   api("/auth/sign-up/email", { method: "POST", body: { name, email, password } });
 
+/** Also signs out every other browser. */
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  api("/auth/change-password", { method: "POST", body: { currentPassword, newPassword, revokeOtherSessions: true } });
+
 export const signOut = () => api("/auth/sign-out", { method: "POST", body: {} });

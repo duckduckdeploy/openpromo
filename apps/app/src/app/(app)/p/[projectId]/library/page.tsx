@@ -78,6 +78,7 @@ export default function LibraryPage() {
         }
       />
       {upload.error && <ErrorNote error={upload.error} />}
+      {remove.error && <ErrorNote error={remove.error} />}
       <div className="mb-4 flex flex-wrap gap-1">
         {FILTERS.map((f) => (
           <Button key={f.key} size="sm" variant={filter === f.key ? "secondary" : "ghost"} onClick={() => setFilter(f.key)}>
@@ -115,7 +116,7 @@ export default function LibraryPage() {
                   </a>
                   <button
                     type="button"
-                    onClick={() => confirm(`Delete ${asset.name}?`) && remove.mutate(asset.id)}
+                    onClick={() => confirm(`Delete ${asset.name}? Posts and videos that use it will be made without it.`) && remove.mutate(asset.id)}
                     className="ml-auto inline-flex items-center rounded-md px-1.5 py-1 text-xs text-muted hover:bg-sunken hover:text-neg"
                     aria-label={`Delete ${asset.name}`}
                   >

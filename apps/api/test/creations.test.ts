@@ -1,7 +1,9 @@
 import { brandProfile } from "@openpromo/shared";
 import { eq } from "drizzle-orm";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { dataDb, schema } from "../src/db";
+import * as mediaStore from "../src/lib/media-store";
+import * as chatEditor from "../src/services/chat-editor";
 import { getApp, readyUser } from "./client";
 import { harness } from "./harness";
 
@@ -217,5 +219,134 @@ describe("ideas and creations", () => {
     expect(chat.reply).toBeTruthy();
     expect(Array.isArray(chat.changes)).toBe(true);
     expect(chat.creation.id).toBe(creation.id);
+  });
+
+  /** A carousel whose slides each need an AI backdrop. */
+  async function pictureCarousel(slides: number) {
+    const user = await brandedProject();
+    const carousel = await user.api.ok("POST", `/projects/${user.project.id}/creations`, { type: "carousel", brief: "Bread", allowGenerated: false });
+    const spec = structuredClone(carousel.spec);
+    spec.scenes = Array.from({ length: slides }, (_, i) => ({
+      ...spec.scenes[0], id: `s${i + 1}`, layout: "statement", text: { ...spec.scenes[0].text, headline: `Slide ${i + 1}` }, media: null,
+      background: { assetId: null, generate: { kind: "image", prompt: `${carousel.id} backdrop ${i + 1}`, model: null } },
+    }));
+    await user.api.ok("PUT", `/creations/${carousel.id}`, { spec });
+    return { ...user, id: carousel.id as string };
+  }
+  const submits = () => harness.fake.requests.filter((r) => r.path === "/v1/media/queue").length;
+
+  it("buys nothing more once a render has failed, and keeps what it already paid for", { timeout: 60_000 }, async () => {
+    const { api, id } = await pictureCarousel(10);
+    const before = submits();
+    harness.fake.failures.set("/v1/media/queue", [{ status: 400, code: "VALIDATION_ERROR" }]);
+    await api.ok("POST", `/creations/${id}/renders`, {});
+    await expect(runQueued("render.run")).rejects.toBeTruthy();
+    const bought = submits() - before;
+    expect(bought).toBeLessThanOrEqual(4); // the ones already under way
+    const after = await api.ok("GET", `/creations/${id}`);
+    expect(after.status).toBe("failed");
+    expect(after.spec.scenes.filter((s: any) => s.background.assetId)).toHaveLength(bought - 1);
+  });
+
+  it("collects a paid picture it could not save, instead of buying it again", { timeout: 60_000 }, async () => {
+    const { api, id, userId } = await pictureCarousel(1);
+    const before = submits();
+    const spy = vi.spyOn(mediaStore, "saveAsset").mockRejectedValueOnce(new Error("disk full"));
+    await api.ok("POST", `/creations/${id}/renders`, {});
+    await expect(runQueued("render.run")).rejects.toThrow("disk full");
+    spy.mockRestore();
+    await api.ok("POST", `/creations/${id}/renders`, {});
+    await runQueued("render.run");
+    expect((await api.ok("GET", `/creations/${id}`)).status).toBe("done");
+    expect(submits() - before).toBe(1);
+    const jobs = await dataDb.select().from(schema.mediaJobs).where(eq(schema.mediaJobs.creationId, id));
+    expect(jobs).toMatchObject([{ status: "done", costUsd: 0.04 }]);
+    const { data } = (await api.get("/usage")).body;
+    expect(data.recent.filter((r: any) => r.endpoint === "/v1/media/status" && r.costUsd > 0), userId).toHaveLength(1);
+  });
+
+  it("makes a picture that two scenes share once", { timeout: 60_000 }, async () => {
+    const { api, id } = await pictureCarousel(2);
+    const { spec } = await api.ok("GET", `/creations/${id}`);
+    spec.scenes[1].background = structuredClone(spec.scenes[0].background);
+    await api.ok("PUT", `/creations/${id}`, { spec });
+    const before = submits();
+    await api.ok("POST", `/creations/${id}/renders`, {});
+    await runQueued("render.run");
+    expect(submits() - before).toBe(1);
+  });
+
+  it("stops when the creation is deleted, and runs a render that is queued twice once", { timeout: 60_000 }, async () => {
+    const gone = await pictureCarousel(1);
+    await gone.api.ok("POST", `/creations/${gone.id}/renders`, {});
+    const before = submits();
+    await gone.api.ok("DELETE", `/creations/${gone.id}`);
+    await runQueued("render.run");
+    expect(submits()).toBe(before);
+
+    const twice = await pictureCarousel(1);
+    await twice.api.ok("POST", `/creations/${twice.id}/renders`, {});
+    await Promise.all([runQueued("render.run"), runQueued("render.run")]);
+    const { renders } = await twice.api.ok("GET", `/creations/${twice.id}`);
+    expect(renders).toMatchObject([{ status: "done" }]);
+    // The database itself allows one active render per creation.
+    const row = { projectId: twice.project.id, creationId: twice.id, format: "square" as const };
+    await dataDb.insert(schema.renders).values(row);
+    await expect(dataDb.insert(schema.renders).values(row)).rejects.toBeTruthy();
+  });
+
+  it("refuses an edit made from an old copy, and colours or ids that are not plain values", async () => {
+    const { api, project } = await brandedProject();
+    const creation = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", brief: "Morning bread", allowGenerated: false });
+    const put = (body: object) => api.put(`/creations/${creation.id}`, body);
+    expect((await put({ title: "First", revision: creation.revision })).body.data).toMatchObject({ title: "First", revision: creation.revision + 1 });
+    expect(await put({ title: "Second", revision: creation.revision })).toMatchObject({ status: 409, body: { error: { code: "out_of_date" } } });
+
+    expect((await put({ spec: { ...creation.spec, colors: { accent: "</style><script>alert(1)</script>" } } })).status).toBe(400);
+    expect((await put({ spec: { ...creation.spec, scenes: [{ ...creation.spec.scenes[0], id: "../../evil" }] } })).status).toBe(400);
+    // The preview's policy is in the page itself and names our one script, never "any inline script".
+    const html = (await api.request("GET", `/api/creations/${creation.id}/preview`)).body.raw as string;
+    expect(html).toMatch(/http-equiv="Content-Security-Policy" content="[^"]*script-src (&#39;|')sha256-/);
+    expect((await api.patch(`/projects/${project.id}`, {})).status).toBe(400);
+  });
+
+  it("refuses chat edits during a render, and marks a finished creation as edited after one", async () => {
+    const { api, project } = await brandedProject();
+    const creation = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", brief: "Morning bread", allowGenerated: false });
+    const setStatus = (status: "rendering" | "done") => dataDb.update(schema.creations).set({ status }).where(eq(schema.creations.id, creation.id));
+    const chat = () => api.post(`/creations/${creation.id}/chat`, { message: "Make the colours warmer" });
+
+    await setStatus("rendering");
+    const asked = harness.fake.requests.length;
+    expect((await chat()).status).toBe(409);
+    expect(harness.fake.requests.length).toBe(asked); // refused before the paid call
+
+    const statusAfter = async (changes: string[]) => {
+      await setStatus("done");
+      const real = chatEditor.chatEdit;
+      const spy = vi.spyOn(chatEditor, "chatEdit").mockImplementationOnce(async (...args) => ({ ...(await real(...args)), changes }));
+      expect((await chat()).status).toBe(200);
+      spy.mockRestore();
+      return (await api.ok("GET", `/creations/${creation.id}`)).status;
+    };
+    expect(await statusAfter(["Warmer colours"])).toBe("ready");
+    expect(await statusAfter([])).toBe("done"); // a question changes nothing
+  });
+
+  it("does not save a chat edit when a render starts while the model is answering", async () => {
+    const { api, project } = await brandedProject();
+    const creation = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", brief: "Morning bread", allowGenerated: false });
+    const real = chatEditor.chatEdit;
+    const spy = vi.spyOn(chatEditor, "chatEdit").mockImplementationOnce(async (...args) => {
+      const result = await real(...args);
+      await dataDb.update(schema.creations).set({ status: "rendering" }).where(eq(schema.creations.id, creation.id));
+      result.spec.scenes[0]!.text.headline = "Lost edit";
+      return result;
+    });
+    expect((await api.post(`/creations/${creation.id}/chat`, { message: "Change the headline" })).status).toBe(409);
+    spy.mockRestore();
+    const after = await api.ok("GET", `/creations/${creation.id}`);
+    expect(after.status).toBe("rendering");
+    expect(after.spec.scenes[0].text.headline).toBe(creation.spec.scenes[0].text.headline);
   });
 });

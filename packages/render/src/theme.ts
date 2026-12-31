@@ -1,4 +1,4 @@
-import { contrast, mix, readableOn, type BrandProfile } from "@openpromo/shared";
+import { contrast, mix, readableOn, type BrandProfile, type ColorOverrides } from "@openpromo/shared";
 
 /**
  * The brand as CSS: colour roles, fonts and corner radius. Colours are adjusted where a pairing
@@ -28,8 +28,12 @@ export function ensureContrast(color: string, background: string, ratio: number)
   return target;
 }
 
-export function themeColors(brand: BrandProfile, overrides: Record<string, string> = {}): ThemeColors {
+/** Only plain hex reaches the stylesheet, whatever an older saved creation holds: CSS here is not escaped. */
+const HEX = /^#[0-9a-f]{6}$/i;
+
+export function themeColors(brand: BrandProfile, own: ColorOverrides = {}): ThemeColors {
   const c = brand.visual.colors;
+  const overrides = Object.fromEntries(Object.entries(own).filter(([, value]) => typeof value === "string" && HEX.test(value))) as ColorOverrides;
   const bg = overrides.bg ?? c.background;
   const primary = overrides.primary ?? c.primary;
   const tint = mix(primary, bg, 0.88);
@@ -53,8 +57,11 @@ function fontStack(family: string): string {
   return SERIF.test(safe) && !/sans/i.test(safe) ? `"${safe}", "Fraunces", Georgia, serif` : `"${safe}", "Inter", system-ui, sans-serif`;
 }
 
-/** Google Fonts stylesheet for the brand's families (and the fallbacks), or null when none load from Google. */
-export function googleFontsHref(brand: BrandProfile, extra: Array<{ family: string; weights: number[] }> = []): string {
+/**
+ * Google Fonts stylesheets for the brand's families and the fallback, one per family: Google
+ * refuses a whole request when it does not know one of the names, which a hand-typed font can be.
+ */
+export function googleFontsHrefs(brand: BrandProfile, extra: Array<{ family: string; weights: number[] }> = []): string[] {
   const families = new Map<string, number[]>();
   for (const font of extra) families.set(font.family, [...new Set([...(families.get(font.family) ?? []), ...font.weights])].sort((a, b) => a - b));
   for (const font of [brand.visual.fonts.heading, brand.visual.fonts.body]) {
@@ -63,13 +70,12 @@ export function googleFontsHref(brand: BrandProfile, extra: Array<{ family: stri
     families.set(font.family, [...weights].sort((a, b) => a - b));
   }
   families.set("Inter", [400, 600, 700, 800]);
-  const query = [...families.entries()]
-    .map(([family, weights]) => `family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@${weights.join(";")}`)
-    .join("&");
-  return `https://fonts.googleapis.com/css2?${query}&display=block`;
+  return [...families.entries()].map(
+    ([family, weights]) => `https://fonts.googleapis.com/css2?family=${encodeURIComponent(family).replace(/%20/g, "+")}:wght@${weights.join(";")}&display=block`,
+  );
 }
 
-export function themeCss(brand: BrandProfile, overrides: Record<string, string> = {}): string {
+export function themeCss(brand: BrandProfile, overrides: ColorOverrides = {}): string {
   const t = themeColors(brand, overrides);
   return `:root {
   --bg: ${t.bg}; --text: ${t.text}; --muted: ${t.muted};

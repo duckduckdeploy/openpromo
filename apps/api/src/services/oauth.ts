@@ -17,7 +17,7 @@
  *   in Settings at any time
  */
 import { createHash, randomBytes, randomUUID } from "node:crypto";
-import { and, desc, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { and, desc, eq, gt, isNull, lt, notExists, sql } from "drizzle-orm";
 import { db, schema } from "../db";
 import { env } from "../env";
 import { sha256 } from "../lib/crypto";
@@ -331,9 +331,21 @@ export async function listGrants(userId: string) {
   return rows.map((r) => ({ ...r, redirectHost: new URL(r.redirectUri).host }));
 }
 
-/** Expired codes and long-dead tokens. Run from the cleanup job. */
+/** Registering takes no sign-in, so apps that never got as far as connecting are dropped after this long. */
+const UNUSED_CLIENT_MS = 30 * 24 * 60 * 60_000;
+
+/** Expired codes, long-dead tokens and apps nobody connected. Run from the cleanup job. */
 export async function cleanupOAuth() {
   const now = new Date();
   await db.delete(schema.oauthCodes).where(lt(schema.oauthCodes.expiresAt, now));
   await db.delete(schema.oauthTokens).where(lt(schema.oauthTokens.refreshExpiresAt, now));
+  await db
+    .delete(schema.oauthClients)
+    .where(
+      and(
+        lt(schema.oauthClients.createdAt, new Date(now.getTime() - UNUSED_CLIENT_MS)),
+        notExists(db.select({ one: sql`1` }).from(schema.oauthTokens).where(eq(schema.oauthTokens.clientId, schema.oauthClients.id))),
+        notExists(db.select({ one: sql`1` }).from(schema.oauthCodes).where(eq(schema.oauthCodes.clientId, schema.oauthClients.id))),
+      ),
+    );
 }

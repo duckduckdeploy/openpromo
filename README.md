@@ -94,7 +94,7 @@ Open source and self-hostable. Bring your own [YepAPI](https://yepapi.com?ref=op
   </tr>
 </table>
 
-Scenes come in ten layouts (hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer, call to action) and three looks (clean, bold, photo). One scene renders in any size; text shrinks until it fits, and colour pairs that would be hard to read are fixed.
+Scenes come in eleven layouts (hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer, call to action, full frame) and three looks (clean, bold, photo). One scene renders in any size; text shrinks until it fits, and colour pairs that would be hard to read are fixed.
 
 ## 🐳 Self-host with Docker
 
@@ -120,8 +120,9 @@ One image runs everything: Postgres, the API with its MCP server, background wor
 **On a cloud server with your own domain**, add HTTPS with automatic Let's Encrypt certificates:
 
 1. Point your domain, `app.` and `api.` at the server.
-2. Set `OPENPROMO_DOMAIN`, `APP_URL`, `WEB_URL`, `PUBLIC_API_URL` and `POSTGRES_PASSWORD` in `.env`.
+2. Set `OPENPROMO_DOMAIN`, `APP_URL`, `WEB_URL`, `PUBLIC_API_URL` and `POSTGRES_PASSWORD` (`openssl rand -hex 32`) in `.env`.
 3. Run `docker compose --profile https up -d --build`.
+4. Create your account, then set `ALLOW_SIGNUP=false` and run the command again, so nobody else can sign up.
 
 The [self-hosting guide](https://openpromo.gg/docs/self-hosting) covers servers, updates, backups and every setting.
 
@@ -192,8 +193,8 @@ plugins/openpromo Claude plugin: MCP connection and skills
 
 - Stored YepAPI keys are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and never returned by the API. API keys are stored as SHA-256 hashes and shown once.
 - OAuth for MCP clients: dynamic client registration and PKCE (S256), exact redirect URIs, single-use codes, one-hour access tokens, rotating refresh tokens stored as hashes.
-- The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources.
-- Paid calls are not retried after a server error or a lost connection, since they may already have been billed. A spending limit refuses any call whose estimated price would cross it.
+- The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources. Pages load through a proxy that checks each address as it connects, so a DNS answer that changes in between does not get through.
+- Paid calls are not retried after a server error or a lost connection, since they may already have been billed. A spending limit refuses any call whose estimated price would cross it, counting pictures and clips that are still being made.
 - In Docker, the app, site and API listen only on the machine itself. The optional Caddy service is the only thing facing the internet.
 
 ## 🙏 Built on

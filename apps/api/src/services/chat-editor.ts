@@ -1,4 +1,4 @@
-import { CAPTION_PRESET_KEYS, creationSpec, getTemplate, type BrandProfile, type CaptionPreset, type CreationSpec, type MediaRef } from "@openpromo/shared";
+import { CAPTION_PRESET_KEYS, creationSpec, getTemplate, mediaRef, type BrandProfile, type CaptionPreset, type CreationSpec, type MediaRef } from "@openpromo/shared";
 import { estimateMediaUsd } from "@openpromo/yepapi";
 import type { YepApi } from "@openpromo/yepapi";
 import { z } from "zod";
@@ -61,6 +61,10 @@ const editSchema = z.object({
       description: z.string().describe('cast: the full new visual description, or ""'),
       headline: z.string().describe('scene: new on-screen title, or "" to keep. Use "-" to remove it.'),
       body: z.string().describe('scene: new body text, or "" to keep. "-" removes it.'),
+      eyebrow: z.string().describe('scene: new small line above the title, or "" to keep. "-" removes it.'),
+      stat: z.string().describe('scene: new big number, price or offer badge, or "" to keep. "-" removes it.'),
+      bullets: z.string().describe('scene: the whole new list of points, one per line, or "" to keep. "-" removes them.'),
+      background: z.string().describe('scene: a new full-frame backdrop picture behind the text, described in full, or "" to keep. "-" removes it.'),
       cta: z.string().describe('scene: new button text, or "" to keep. "-" removes it.'),
       narration: z.string().describe('scene: new voiceover line, or "" to keep'),
       dialogue: z.string().describe('scene: new words spoken on camera, or "" to keep'),
@@ -87,12 +91,17 @@ function specSummary(spec: CreationSpec): string {
     scenes: spec.scenes.map((s) => ({
       id: s.id,
       headline: s.text.headline,
+      eyebrow: s.text.eyebrow,
       body: s.text.body,
+      stat: s.text.stat,
+      bullets: s.text.bullets,
       cta: s.text.cta,
       narration: s.narration,
       dialogue: s.dialogue,
       visual: ref(s.media)?.keyframe ?? (ref(s.media)?.kind === "image" ? ref(s.media)?.prompt : undefined),
       motion: ref(s.media)?.kind === "video" ? ref(s.media)?.prompt : undefined,
+      ownPicture: Boolean(s.media?.assetId && !ref(s.media)),
+      background: s.background ? (ref(s.background)?.prompt ?? "a picture from the library") : null,
       cast: ref(s.media)?.castIds,
     })),
   });
@@ -123,7 +132,7 @@ export async function chatEdit(
   const history = input.history.slice(-8).map((t) => `${t.role === "user" ? "User" : "You"}: ${t.text}`).join("\n");
   const { data, costUsd } = await chatJson(yep, {
     model: TEXT_MODELS.write,
-    system: `You edit a promo creation (a post, reel or video) for ${input.brand.identity.name} from the user's chat messages. Make exactly the changes asked for, and nothing else. Keep facts from the brand: never invent prices, claims or reviews. Describe pictures concretely, without text or logos in them. If the request is unclear, make no edits and ask one short question in reply.`,
+    system: `You edit a promo creation (a post, reel or video) for ${input.brand.identity.name} from the user's chat messages. Make exactly the changes asked for, and nothing else. Keep facts from the brand: never invent prices, claims or reviews. Describe pictures concretely, without text or logos in them. A scene with ownPicture shows the user's own file, which you cannot redraw: say so and suggest picking another in the editor. If the request is unclear, make no edits and ask one short question in reply.`,
     user: `The creation now:\n${specSummary(input.spec)}\n\n${history ? `Conversation so far:\n${history}\n\n` : ""}User: ${input.message}`,
     schema: editSchema,
     name: "edits",
@@ -133,7 +142,8 @@ export async function chatEdit(
 
   const spec = creationSpec.parse(structuredClone(input.spec));
   const changes: string[] = [];
-  const remade = new Set<string>();
+  const notChanged: string[] = [];
+  const remade = new Set<MediaRef>();
   const set = (value: string, apply: (v: string) => void) => {
     if (!value.trim()) return false;
     apply(value.trim() === "-" ? "" : value.trim());
@@ -154,22 +164,50 @@ export async function chatEdit(
       // Every scene the character is in is drawn again from the new sheet.
       for (const scene of spec.scenes) {
         const recipe = scene.media?.generate ?? scene.media?.made;
-        if (scene.media && recipe?.castIds.includes(member.id) && remake(scene.media, { newFrame: true })) remade.add(scene.id);
+        if (scene.media && recipe?.castIds.includes(member.id) && remake(scene.media, { newFrame: true })) remade.add(scene.media);
       }
     } else if (edit.kind === "scene") {
       const scene = spec.scenes.find((s) => s.id === edit.target);
       if (!scene) continue;
-      const before = changes.length;
-      set(edit.headline, (v) => (scene.text.headline = v.slice(0, 160)));
-      set(edit.body, (v) => (scene.text.body = v.slice(0, 400)));
-      set(edit.cta, (v) => (scene.text.cta = v.slice(0, 60)));
-      if (set(edit.narration, (v) => (scene.narration = v.slice(0, 600)))) changes.push(`${scene.id}: voiceover`);
-      const dialogue = set(edit.dialogue, (v) => (scene.dialogue = v.slice(0, 600)));
-      const visual = edit.visual.trim();
-      const motion = edit.motion.trim();
+      const done: string[] = [];
+      const words = [
+        set(edit.headline, (v) => (scene.text.headline = v.slice(0, 160))),
+        set(edit.eyebrow, (v) => (scene.text.eyebrow = v.slice(0, 60))),
+        set(edit.body, (v) => (scene.text.body = v.slice(0, 400))),
+        set(edit.stat, (v) => (scene.text.stat = v.slice(0, 24))),
+        set(edit.bullets, (v) => (scene.text.bullets = v.split("\n").map((line) => line.trim().slice(0, 90)).filter(Boolean).slice(0, 5))),
+        set(edit.cta, (v) => (scene.text.cta = v.slice(0, 60))),
+      ];
+      if (words.some(Boolean)) done.push("text");
+      if (set(edit.narration, (v) => (scene.narration = v.slice(0, 600)))) done.push("voiceover");
+      const dialogue = edit.dialogue.trim();
+      const visual = edit.visual.trim().slice(0, 2000);
+      const motion = edit.motion.trim().slice(0, 2000);
       // Speech is baked into on-camera clips, so new words mean a new clip from the same first frame.
-      if ((visual || motion || dialogue) && scene.media && remake(scene.media, { visual, motion })) remade.add(scene.id);
-      if (changes.length === before) changes.push(`${scene.id}: ${[edit.headline || edit.body || edit.cta ? "text" : "", visual ? "picture" : "", motion ? "motion" : "", dialogue ? "spoken line" : ""].filter(Boolean).join(", ") || "updated"}`);
+      if (visual || motion || dialogue) {
+        const redone = scene.media !== null && remake(scene.media, { visual, motion });
+        if (redone) remade.add(scene.media!);
+        if (redone && dialogue) {
+          set(dialogue, (v) => (scene.dialogue = v.slice(0, 600)));
+          done.push("spoken line");
+        }
+        if (redone && visual) done.push("picture");
+        if (redone && motion && scene.media!.generate!.kind === "video") done.push("motion");
+        if (!redone) notChanged.push(`the picture in ${scene.id}`);
+      }
+      const background = edit.background.trim().slice(0, 2000);
+      if (background === "-") {
+        if (scene.background) done.push("backdrop removed");
+        scene.background = null;
+      } else if (background) {
+        // An AI backdrop is redrawn; the user's own, or none, is replaced by a new picture.
+        if (!scene.background || !remake(scene.background, { visual: background })) {
+          scene.background = mediaRef.parse({ generate: { kind: "image", prompt: background } });
+        }
+        remade.add(scene.background!);
+        done.push("backdrop");
+      }
+      if (done.length) changes.push(`${scene.id}: ${done.join(", ")}`);
     } else if (edit.kind === "voice" && edit.voice in NARRATOR_VOICES) {
       spec.audio.voice.voice = edit.voice;
       changes.push(`Voice: ${edit.voice}`);
@@ -190,10 +228,13 @@ export async function chatEdit(
   // What the next render will pay for, roughly: remade pictures and clips, cast sheets and music.
   let estimateUsd = spec.cast.filter((c) => !c.sheetAssetId).length * 0.05 + (spec.audio.music.prompt && !spec.audio.music.assetId ? 0.08 : 0);
   for (const scene of spec.scenes) {
-    const g = scene.media?.generate;
-    if (!g || !remade.has(scene.id)) continue;
-    if (g.kind === "image") estimateUsd += 0.05;
-    else estimateUsd += (g.keyframe && !g.sourceAssetId ? 0.05 : 0) + estimateMediaUsd(g.model ?? "google/veo-3-lite", g.prompt, { duration: String(Math.ceil(scene.durationMs / 2000) * 2) });
+    for (const ref of [scene.media, scene.background]) {
+      const g = ref?.generate;
+      if (!g || !remade.has(ref)) continue;
+      if (g.kind === "image") estimateUsd += 0.05;
+      else estimateUsd += (g.keyframe && !g.sourceAssetId ? 0.05 : 0) + estimateMediaUsd(g.model ?? "google/veo-3-lite", g.prompt, { duration: String(Math.ceil(scene.durationMs / 2000) * 2) });
+    }
   }
-  return { reply: data.reply, spec: creationSpec.parse(spec), changes, estimateUsd: Math.round(estimateUsd * 100) / 100, costUsd };
+  const reply = notChanged.length ? `${data.reply} (I could not redo ${notChanged.join(" or ")}: there is no AI picture or clip there. Pick one in the editor.)` : data.reply;
+  return { reply, spec: creationSpec.parse(spec), changes, estimateUsd: Math.round(estimateUsd * 100) / 100, costUsd };
 }

@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
-import { createYepApi, estimateCost, isYepApiError, pricing, type YepApi, type YepEndpoint } from "@openpromo/yepapi";
-import { and, eq, gt, gte, sql } from "drizzle-orm";
+import { createYepApi, estimateCost, isYepApiError, pricing, type YepApi, type YepEndpoint, type YepResult } from "@openpromo/yepapi";
+import { and, eq, gt, gte, isNotNull, sql } from "drizzle-orm";
 import { dataDb, db, schema } from "../db";
 import { env } from "../env";
 import { decrypt } from "./crypto";
@@ -28,6 +28,9 @@ export async function monthSpend(userId: string): Promise<number> {
  * - unwritten: calls that returned but whose usage_log row is not written yet
  * - reserved: the documented worst-case price of paid calls in flight, so calls made together
  *   see each other before any of them has a price
+ * - submitted: media jobs YepAPI has accepted. It charges when a job completes, minutes later, so
+ *   each keeps its estimated price reserved until then
+ * - openJobs: the same, read from media_jobs, for jobs submitted before a restart
  */
 type Spend = {
   month: number;
@@ -37,7 +40,18 @@ type Spend = {
   writtenWhileReading: number;
   unwritten: number;
   reserved: number;
+  submitted: Map<string, { amount: number; at: number }>;
+  openJobs: Map<string, number>;
 };
+
+/** A job nobody has heard from for this long is not going to complete and charge. */
+const JOB_HOLD_MS = 6 * 60 * 60_000;
+
+/** Media jobs whose charge is logged, or that failed and never will be. A job picked up again reports its charge again. */
+const settledJobs = new Set<string>();
+
+/** For a job whose charge an earlier run already logged (media_jobs.cost_usd is set), or that YepAPI has dropped. */
+export const settleJob = (jobId: string) => void settledJobs.add(jobId);
 
 const SPEND_TTL_MS = 5_000;
 const spendByUser = new Map<string, Spend>();
@@ -45,10 +59,13 @@ const spendByUser = new Map<string, Spend>();
 function spendOf(userId: string): Spend {
   const month = monthStart().getTime();
   let spend = spendByUser.get(userId);
-  if (!spend || spend.month !== month) {
-    // A new month starts from a fresh SUM; calls still in flight stay counted.
-    spend = { month, logged: 0, readAt: 0, reading: null, writtenWhileReading: 0, unwritten: spend?.unwritten ?? 0, reserved: spend?.reserved ?? 0 };
+  if (!spend) {
+    spend = { month, logged: 0, readAt: 0, reading: null, writtenWhileReading: 0, unwritten: 0, reserved: 0, submitted: new Map(), openJobs: new Map() };
     spendByUser.set(userId, spend);
+  } else if (spend.month !== month) {
+    // A new month starts from a fresh SUM. The object stays the same, so calls still in flight
+    // stay counted and are taken off again when they finish.
+    Object.assign(spend, { month, logged: 0, readAt: 0 });
   }
   return spend;
 }
@@ -61,7 +78,9 @@ async function freshSpend(userId: string): Promise<Spend> {
       try {
         // A row written while the SUM ran may or may not be in it; it is counted either way, so
         // spend is never under-read (at worst over-read until the next refresh).
-        spend.logged = (await monthSpend(userId)) + spend.writtenWhileReading;
+        const [logged, openJobs] = await Promise.all([monthSpend(userId), openJobEstimates(userId)]);
+        spend.logged = logged + spend.writtenWhileReading;
+        spend.openJobs = openJobs;
         spend.readAt = Date.now();
       } finally {
         spend.reading = null;
@@ -72,7 +91,33 @@ async function freshSpend(userId: string): Promise<Spend> {
   return spend;
 }
 
-const spendTotal = (spend: Spend) => spend.logged + spend.unwritten + spend.reserved;
+/** Estimated prices of the user's media jobs that YepAPI may still be working on, by its job id. */
+async function openJobEstimates(userId: string): Promise<Map<string, number>> {
+  const rows = await dataDb
+    .select({ jobId: schema.mediaJobs.yepJobId, model: schema.mediaJobs.model, prompt: schema.mediaJobs.prompt, params: schema.mediaJobs.params })
+    .from(schema.mediaJobs)
+    .where(
+      and(
+        eq(schema.mediaJobs.userId, userId),
+        eq(schema.mediaJobs.status, "running"),
+        isNotNull(schema.mediaJobs.yepJobId),
+        gt(schema.mediaJobs.createdAt, new Date(Date.now() - JOB_HOLD_MS)),
+      ),
+    );
+  return new Map(rows.map((r) => [r.jobId!, reservationFor("media.queue", [{ model: r.model, prompt: r.prompt, options: r.params.options }])]));
+}
+
+function jobsHeld(spend: Spend): number {
+  let total = 0;
+  for (const [jobId, { amount, at }] of spend.submitted) {
+    if (settledJobs.has(jobId) || Date.now() - at > JOB_HOLD_MS) spend.submitted.delete(jobId);
+    else total += amount;
+  }
+  for (const [jobId, amount] of spend.openJobs) if (!spend.submitted.has(jobId) && !settledJobs.has(jobId)) total += amount;
+  return total;
+}
+
+const spendTotal = (spend: Spend) => spend.logged + spend.unwritten + spend.reserved + jobsHeld(spend);
 
 /** Cost of the user's calls in this process that returned but are not in usage_log yet. */
 export function unwrittenSpend(userId: string): number {
@@ -128,8 +173,8 @@ const budgetReached = (budget: number, spent: number, next = 0) =>
     402,
     "budget_reached",
     spent >= budget
-      ? `Your monthly spending limit of ${budget.toFixed(2)} is reached (${spent.toFixed(2)} spent). Raise it in Settings to continue.`
-      : `This would cost about ${next.toFixed(2)}, which goes over your monthly limit of ${budget.toFixed(2)} (${spent.toFixed(2)} spent). Raise it in Settings to continue.`,
+      ? `Your monthly spending limit of $${budget.toFixed(2)} is reached ($${spent.toFixed(2)} spent). Raise it in Settings to continue.`
+      : `This would cost about $${next.toFixed(2)}, which goes over your monthly limit of $${budget.toFixed(2)} ($${spent.toFixed(2)} spent). Raise it in Settings to continue.`,
   );
 
 // Free methods of the client; they stay usable when the budget is reached.
@@ -139,21 +184,29 @@ const FREE_METHODS = new Set(["account.balance", "ai.models", "media.status"]);
 const isFreeCall = (path: string, args: unknown[]) =>
   FREE_METHODS.has(path) || (path === "call" && pricing[args[0] as YepEndpoint]?.kind === "free");
 
-/**
- * Wraps every paid method of the client (nested groups included) so `before` is awaited ahead of
- * each call. It returns a release function, called once the call has finished either way.
- */
-function guarded<T extends object>(target: T, before: (path: string, args: unknown[]) => Promise<() => void>, prefix = ""): T {
+type Hooks = {
+  /** Awaited ahead of each paid call. Returns a release function, called once the call has finished either way. */
+  before: (path: string, args: unknown[]) => Promise<() => void>;
+  /** A call that succeeded, before its caller sees the result. */
+  after: (path: string, args: unknown[], result: unknown) => void;
+};
+
+/** Wraps every method of the client (nested groups included) with the hooks. */
+function guarded<T extends object>(target: T, hooks: Hooks, prefix = ""): T {
   return new Proxy(target, {
     get(object, property, receiver) {
       const value: unknown = Reflect.get(object, property, receiver);
       const path = `${prefix}${String(property)}`;
       if (typeof value === "function") {
-        const call = (args: unknown[]) => (value as (...a: unknown[]) => Promise<unknown>).apply(object, args);
+        const call = async (args: unknown[]) => {
+          const result = await (value as (...a: unknown[]) => Promise<unknown>).apply(object, args);
+          hooks.after(path, args, result);
+          return result;
+        };
         return (...args: unknown[]) =>
-          isFreeCall(path, args) ? call(args) : before(path, args).then((release) => call(args).finally(release));
+          isFreeCall(path, args) ? call(args) : hooks.before(path, args).then((release) => call(args).finally(release));
       }
-      return value !== null && typeof value === "object" ? guarded(value, before, `${path}.`) : value;
+      return value !== null && typeof value === "object" ? guarded(value, hooks, `${path}.`) : value;
     },
   });
 }
@@ -168,7 +221,7 @@ function guarded<T extends object>(target: T, before: (path: string, args: unkno
  * requests see each other's spend and a long background run stops at the budget instead of
  * only being checked when it starts. A call is allowed only when that total plus its own
  * estimated price stays within the limit; token-priced chat reserves its minimum, so the month
- * can end a few cents over.
+ * can end a few cents over. A media job keeps its reservation until it completes or fails.
  */
 export async function getYep(context: CallContext): Promise<YepApi> {
   const [settings] = await db
@@ -186,42 +239,64 @@ export async function getYep(context: CallContext): Promise<YepApi> {
     const spent = spendTotal(await freshSpend(context.userId)) + lost;
     if (spent >= budget) throw budgetReached(budget, spent);
   }
+  const log = (call: { endpoint: string; ok: boolean; status?: number; costUsd: number; ms: number }) => {
+    const spend = spendOf(context.userId);
+    spend.unwritten += call.costUsd;
+    void db
+      .insert(schema.usageLog)
+      .values({
+        userId: context.userId,
+        projectId: context.projectId ?? null,
+        endpoint: call.endpoint,
+        feature: context.feature,
+        ok: call.ok,
+        status: call.status ?? null,
+        costUsd: call.costUsd,
+        ms: Math.round(call.ms),
+      })
+      .then(
+        () => {
+          spend.unwritten -= call.costUsd;
+          spend.logged += call.costUsd;
+          if (spend.reading) spend.writtenWhileReading += call.costUsd;
+        },
+        // A row that could not be written stays counted here, so this client still respects the budget.
+        () => {
+          spend.unwritten -= call.costUsd;
+          lost += call.costUsd;
+        },
+      );
+  };
   const client = createYepApi({
     apiKey: decrypt(settings.yepapiKeyEnc),
     baseUrl: env.YEPAPI_BASE_URL,
     onCall: (call) => {
       // Free and unbilled calls are not worth a row, except failures, which help debugging.
       if (call.ok && call.costUsd === 0) return;
-      const spend = spendOf(context.userId);
-      spend.unwritten += call.costUsd;
-      void db
-        .insert(schema.usageLog)
-        .values({
-          userId: context.userId,
-          projectId: context.projectId ?? null,
-          endpoint: call.endpoint,
-          feature: context.feature,
-          ok: call.ok,
-          status: call.status ?? null,
-          costUsd: call.costUsd,
-          ms: Math.round(call.ms),
-        })
-        .then(
-          () => {
-            spend.unwritten -= call.costUsd;
-            spend.logged += call.costUsd;
-            if (spend.reading) spend.writtenWhileReading += call.costUsd;
-          },
-          // A row that could not be written stays counted here, so this client still respects the budget.
-          () => {
-            spend.unwritten -= call.costUsd;
-            lost += call.costUsd;
-          },
-        );
+      // A finished media job's charge is logged below, once per job however often it is polled.
+      if (call.ok && call.endpoint === "/v1/media/status") return;
+      log(call);
     },
   });
-  if (budget == null) return client;
-  return guarded(client, async (path, args) => {
+
+  const after: Hooks["after"] = (path, args, result) => {
+    const spend = spendOf(context.userId);
+    if (path === "media.queue") {
+      const { jobId } = (result as YepResult<{ jobId: string }>).data;
+      spend.submitted.set(jobId, { amount: reservationFor(path, args), at: Date.now() });
+    } else if (path === "media.status") {
+      const { data, costUsd, status, ms } = result as YepResult<{ status: string }>;
+      if (data.status !== "completed" && data.status !== "failed") return;
+      const jobId = String(args[0]);
+      spend.submitted.delete(jobId);
+      if (settledJobs.has(jobId)) return;
+      settledJobs.add(jobId);
+      if (costUsd > 0) log({ endpoint: "/v1/media/status", ok: true, status, costUsd, ms });
+    }
+  };
+
+  const before: Hooks["before"] = async (path, args) => {
+    if (budget == null) return () => {};
     const spend = await freshSpend(context.userId);
     // Read, checked and reserved with no await in between, so calls made together see each other.
     const spent = spendTotal(spend) + lost;
@@ -234,7 +309,8 @@ export async function getYep(context: CallContext): Promise<YepApi> {
     return () => {
       spend.reserved -= amount;
     };
-  });
+  };
+  return guarded(client, { before, after });
 }
 
 /**
@@ -283,6 +359,9 @@ export function toAppError(error: unknown): AppError | null {
   if (error.code === "MEDIA_JOB_FAILED") return new AppError(502, "generation_failed", `The model could not make this: ${error.message}. You were not charged.`);
   if (error.isValidation) return new AppError(400, "yepapi_validation", `YepAPI rejected the request: ${error.message}`);
   if (error.isRateLimited) return new AppError(429, "yepapi_rate_limited", "YepAPI is rate limiting requests. Try again shortly.");
+  if (error.isTimeout && error.endpoint === "/v1/media/status") {
+    return new AppError(504, "yepapi_timeout", "YepAPI is taking longer than usual to make this. Render again later: a job that has started is picked up, not paid for twice.");
+  }
   if (error.isTimeout) return new AppError(504, "yepapi_timeout", "YepAPI took too long to respond. You were not charged if the call failed.");
   return new AppError(502, "yepapi_error", `YepAPI returned an error: ${error.message}`);
 }

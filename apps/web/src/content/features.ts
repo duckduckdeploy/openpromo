@@ -189,7 +189,7 @@ export const features: Feature[] = [
     ],
     capabilitiesTitle: 'AI Instagram post generator features',
     capabilities: [
-      { title: 'Real text, never drawn by AI', body: 'Headlines are real text set in your brand fonts, so there is no garbled lettering. AI makes the pictures, and only designed-poster templates let it draw letters, which are checked.' },
+      { title: 'Real text in your fonts', body: 'Headlines are real text set in your brand fonts, so there is no garbled lettering. AI makes the pictures, and only designed-poster templates let it draw letters.' },
       { title: 'Text that always fits', body: 'A fit pass shrinks text until nothing overflows, in every format.' },
       { title: 'Readable colors', body: 'Color pairs below WCAG AA contrast are fixed automatically.' },
       { title: 'Every feed size', body: 'Square 1:1 and portrait 4:5 for the feed, story 9:16, and the same post for Facebook and LinkedIn.' },
@@ -379,7 +379,7 @@ export const features: Feature[] = [
       },
       {
         question: 'Are AI avatars included?',
-        answer: ['No. OpenPromo makes scene-based videos with text, pictures, voice and music, not talking avatars.'],
+        answer: ['There is no avatar library or lip-synced avatar of you. Most videos are scenes with text, pictures, voice and music; the on-camera templates add short AI clips of a person speaking.'],
       },
     ],
   },
@@ -408,7 +408,7 @@ export const features: Feature[] = [
     capabilitiesTitle: 'Promo video maker features',
     capabilities: [
       { title: 'Three sizes', body: '16:9 for YouTube and websites, 1:1 for feeds, 9:16 for stories.' },
-      { title: 'Ten scene layouts', body: 'Hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer and call to action.' },
+      { title: 'Eleven scene layouts', body: 'Hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer, call to action and full frame.' },
       { title: 'Real screenshots', body: 'Show the product as it is, from the screenshots taken when your site was read.' },
       { title: 'Edit any scene', body: 'Change text, layout, picture, narration or duration, then render again.' },
     ],

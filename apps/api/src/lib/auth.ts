@@ -18,7 +18,7 @@ export const auth = betterAuth({
       verification: schema.verification,
     },
   }),
-  emailAndPassword: { enabled: true, minPasswordLength: 8 },
+  emailAndPassword: { enabled: true, minPasswordLength: 8, disableSignUp: env.ALLOW_SIGNUP === "false" },
   session: { expiresIn: 60 * 60 * 24 * 30, updateAge: 60 * 60 * 24 },
   // Sign-in rate limits key on the visitor's address. Behind an edge proxy that is the header it
   // sets (CLIENT_IP_HEADER); without one, every visitor would share a single bucket.

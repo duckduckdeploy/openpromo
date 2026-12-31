@@ -23,7 +23,7 @@ import { ProductionBoard } from "@/components/production-board";
 import { Storyboard } from "@/components/storyboard";
 import { CreationStatusBadge, FormatFrame, formatDuration, ProgressBar } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui";
-import { api, dateTime } from "@/lib/api";
+import { api, ApiError, dateTime } from "@/lib/api";
 import { assetUrl, type Creation, type Render, useCreation } from "@/lib/hooks";
 
 const LAYOUT_LABELS: Record<(typeof SCENE_LAYOUTS)[number], string> = {
@@ -46,6 +46,7 @@ function ScenePreview({ creationId, scene, format, version }: { creationId: stri
   const box = useRef<HTMLDivElement>(null);
   const [scale, setScale] = useState(0.4);
   const [html, setHtml] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     const el = box.current;
@@ -58,9 +59,14 @@ function ScenePreview({ creationId, scene, format, version }: { creationId: stri
   useEffect(() => {
     const controller = new AbortController();
     fetch(`/api/creations/${creationId}/preview?scene=${scene}&format=${format}`, { credentials: "include", signal: controller.signal })
-      .then((r) => r.text())
-      .then(setHtml)
-      .catch(() => {});
+      .then(async (r) => {
+        if (!r.ok) throw new Error(((await r.json().catch(() => null)) as { error?: { message?: string } } | null)?.error?.message ?? `Request failed (${r.status})`);
+        setHtml(await r.text());
+        setError(null);
+      })
+      .catch((e: Error) => {
+        if (!controller.signal.aborted) setError(e.message);
+      });
     return () => controller.abort();
   }, [creationId, scene, format, version]);
 
@@ -70,12 +76,14 @@ function ScenePreview({ creationId, scene, format, version }: { creationId: stri
         <iframe
           title="Scene preview"
           srcDoc={html}
-          // Same origin so the frame can load library files with the session; the HTML is our own template.
+          // Same origin so the frame can load library files with the session. The page carries a policy
+          // that runs only our own text-fit script (see the preview route).
           sandbox="allow-scripts allow-same-origin"
           className="absolute top-0 left-0 origin-top-left border-0"
           style={{ width, height, transform: `scale(${scale})` }}
         />
       )}
+      {error && <p className="absolute inset-0 grid place-items-center bg-sunken p-4 text-center text-[13px] text-muted">The preview could not be loaded: {error}</p>}
     </div>
   );
 }
@@ -150,43 +158,82 @@ export default function CreationEditor() {
   const [selected, setSelected] = useState(0);
   const [version, setVersion] = useState(0);
   const [renderFormat, setRenderFormat] = useState<MediaFormat | null>(null);
-  const loadedFor = useRef<string | null>(null);
+  const [chatting, setChatting] = useState(false);
+  /** The server copy the editor holds, by revision. */
+  const loaded = useRef<{ id: string; revision: number } | null>(null);
+  /** The latest edit that is not saved yet. */
+  const unsaved = useRef<{ spec: CreationSpec; title: string; caption: string } | null>(null);
 
-  // Load the server copy once per creation; later refetches (render polling) must not overwrite edits.
+  const load = useCallback((data: Creation) => {
+    loaded.current = { id: data.id, revision: data.revision };
+    unsaved.current = null;
+    // Parsed so creations saved before a field existed get its default.
+    setSpec(creationSpec.parse(structuredClone(data.spec)));
+    setMeta({ title: data.title, caption: data.caption });
+    setVersion((v) => v + 1);
+  }, []);
+
+  // Take the server copy when it is newer: a render adds the pictures it made, and an agent may edit
+  // too. Never over an edit that is still being made; saving that one reports the conflict.
   useEffect(() => {
-    if (creation.data && loadedFor.current !== creation.data.id) {
-      loadedFor.current = creation.data.id;
-      // Parsed so creations saved before a field existed get its default.
-      setSpec(creationSpec.parse(structuredClone(creation.data.spec)));
-      setMeta({ title: creation.data.title, caption: creation.data.caption });
-    }
-  }, [creation.data]);
+    const data = creation.data;
+    if (!data) return;
+    const newer = loaded.current?.id !== data.id || data.revision > loaded.current.revision;
+    if (newer && (loaded.current?.id !== data.id || !unsaved.current)) load(data);
+  }, [creation.data, load]);
 
   const save = useMutation({
-    mutationFn: (body: { spec: CreationSpec; title: string; caption: string }) => api<Creation>(`/creations/${creationId}`, { method: "PUT", body }),
+    mutationFn: (body: { spec: CreationSpec; title: string; caption: string; revision?: number }) => api<Creation>(`/creations/${creationId}`, { method: "PUT", body }),
     onSuccess: (updated) => {
+      loaded.current = { id: updated.id, revision: updated.revision };
       queryClient.setQueryData(["creation", creationId], (old: (Creation & { renders: Render[] }) | undefined) => (old ? { ...old, ...updated } : old));
       setVersion((v) => v + 1);
     },
   });
+  const send = useRef(save.mutateAsync);
+  send.current = save.mutateAsync;
 
-  // Autosave: shortly after the last change.
-  const pending = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Autosave shortly after the last change. Saves go one after another, each from the revision the
+  // one before produced; `flush` saves what is waiting right now, before anything that reads it.
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const saving = useRef<Promise<void>>(Promise.resolve());
+  const flush = useCallback((): Promise<void> => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    saving.current = saving.current
+      .catch(() => {})
+      .then(async () => {
+        const edit = unsaved.current;
+        if (!edit) return;
+        await send.current({ ...edit, revision: loaded.current?.revision });
+        // Something typed while this was saving stays queued.
+        if (unsaved.current === edit) unsaved.current = null;
+      });
+    return saving.current;
+  }, []);
   const queueSave = useCallback(
     (nextSpec: CreationSpec, nextMeta: { title: string; caption: string }) => {
-      if (pending.current) clearTimeout(pending.current);
-      pending.current = setTimeout(() => save.mutate({ spec: nextSpec, ...nextMeta }), 700);
+      unsaved.current = { spec: nextSpec, ...nextMeta };
+      if (timer.current) clearTimeout(timer.current);
+      // A failure is shown from save.error.
+      timer.current = setTimeout(() => void flush().catch(() => {}), 700);
     },
-    [save],
+    [flush],
   );
+  // Leaving the page within that moment still saves.
+  useEffect(() => () => void flush().catch(() => {}), [flush]);
 
   const render = useMutation({
-    mutationFn: (format: MediaFormat) => api<Render>(`/creations/${creationId}/renders`, { method: "POST", body: { format } }),
+    mutationFn: async (format: MediaFormat) => {
+      await flush();
+      return api<Render>(`/creations/${creationId}/renders`, { method: "POST", body: { format } });
+    },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["creation", creationId] }),
   });
   const remove = useMutation({
     mutationFn: () => api(`/creations/${creationId}`, { method: "DELETE" }),
     onSuccess: () => {
+      unsaved.current = null;
       void queryClient.invalidateQueries({ queryKey: ["creations", projectId] });
       router.push(`/p/${projectId}`);
     },
@@ -203,6 +250,9 @@ export default function CreationEditor() {
   const scene = spec.scenes[Math.min(selected, spec.scenes.length - 1)]!;
   const index = spec.scenes.indexOf(scene);
   const busy = c.renders.some((r) => r.status === "queued" || r.status === "running");
+  // Edits would be refused during a render, and lost under a chat answer that is on its way.
+  const locked = busy || chatting || render.isPending;
+  const outOfDate = save.error instanceof ApiError && save.error.code === "out_of_date";
   const errors = c.checks.filter((check) => check.level === "error");
   const totalMs = spec.scenes.reduce((sum, s) => sum + s.durationMs, 0);
   const listHref = `/p/${projectId}/${c.type === "image" || c.type === "carousel" ? "images" : c.type === "reel" ? "reels" : "videos"}`;
@@ -228,6 +278,7 @@ export default function CreationEditor() {
           </Link>
           <Input
             value={meta.title}
+            disabled={locked}
             onChange={(e) => {
               const next = { ...meta, title: e.target.value };
               setMeta(next);
@@ -248,7 +299,7 @@ export default function CreationEditor() {
               </option>
             ))}
           </Select>
-          <Button variant="primary" loading={render.isPending} disabled={busy || errors.length > 0 || save.isPending} onClick={() => render.mutate(renderFormat ?? c.format)}>
+          <Button variant="primary" loading={render.isPending} disabled={busy || chatting || errors.length > 0} onClick={() => render.mutate(renderFormat ?? c.format)}>
             <Play className="size-4" aria-hidden /> {isVideo ? "Render video" : c.type === "carousel" ? "Render slides" : "Render image"}
           </Button>
           <Button variant="danger" onClick={() => confirm("Delete this creation?") && remove.mutate()} aria-label="Delete">
@@ -256,8 +307,25 @@ export default function CreationEditor() {
           </Button>
         </div>
       </div>
-      {render.error && <ErrorNote error={render.error} />}
+      {render.error && render.error !== save.error && <ErrorNote error={render.error} />}
       {save.error && <ErrorNote error={save.error} />}
+      {remove.error && <ErrorNote error={remove.error} />}
+      {outOfDate && (
+        <Button
+          size="sm"
+          className="mb-4"
+          onClick={async () => {
+            const fresh = await creation.refetch();
+            if (!fresh.data) return;
+            load(fresh.data);
+            save.reset();
+            render.reset();
+          }}
+        >
+          Load the latest version (drops the edit above)
+        </Button>
+      )}
+      {locked && <p className="mb-4 text-[13px] text-muted">{chatting ? "Editing is paused while your chat change is made." : "Editing is paused while this renders."}</p>}
       <ChecksBar checks={c.checks} />
 
       {/* Template scripts are read and approved first; nothing is paid for until then. */}
@@ -265,7 +333,7 @@ export default function CreationEditor() {
         <Card className="mb-6">
           <CardHeader title="Your script" description="Read it through. Change anything below or by chat, then approve to start making it." />
           <div className="px-4 pb-4">
-            <Storyboard spec={spec} approving={render.isPending} disabled={busy || errors.length > 0 || save.isPending} onApprove={() => render.mutate(renderFormat ?? c.format)} />
+            <Storyboard spec={spec} approving={render.isPending} disabled={busy || chatting || errors.length > 0} onApprove={() => render.mutate(renderFormat ?? c.format)} />
           </div>
         </Card>
       )}
@@ -274,6 +342,7 @@ export default function CreationEditor() {
         {/* Scenes */}
         {multiScene && (
           <div>
+            {/* Scenes stay selectable while editing is paused. */}
             <div className="mb-2 flex items-center justify-between">
               <p className="text-[13px] font-medium">
                 {c.type === "carousel" ? "Slides" : "Scenes"} {isVideo && <span className="text-muted">· {formatDuration(totalMs)}</span>}
@@ -281,6 +350,7 @@ export default function CreationEditor() {
               <Button
                 size="sm"
                 variant="ghost"
+                disabled={locked}
                 onClick={() => {
                   update((d) => void d.scenes.splice(index + 1, 0, newScene(isVideo)));
                   setSelected(index + 1);
@@ -310,16 +380,16 @@ export default function CreationEditor() {
               ))}
             </ol>
             <div className="mt-2 flex gap-1">
-              <Button size="sm" variant="ghost" disabled={index === 0} onClick={() => (update((d) => void d.scenes.splice(index - 1, 0, d.scenes.splice(index, 1)[0]!)), setSelected(index - 1))} aria-label="Move up">
+              <Button size="sm" variant="ghost" disabled={locked || index === 0} onClick={() => (update((d) => void d.scenes.splice(index - 1, 0, d.scenes.splice(index, 1)[0]!)), setSelected(index - 1))} aria-label="Move up">
                 <ArrowUp className="size-4" aria-hidden />
               </Button>
-              <Button size="sm" variant="ghost" disabled={index === spec.scenes.length - 1} onClick={() => (update((d) => void d.scenes.splice(index + 1, 0, d.scenes.splice(index, 1)[0]!)), setSelected(index + 1))} aria-label="Move down">
+              <Button size="sm" variant="ghost" disabled={locked || index === spec.scenes.length - 1} onClick={() => (update((d) => void d.scenes.splice(index + 1, 0, d.scenes.splice(index, 1)[0]!)), setSelected(index + 1))} aria-label="Move down">
                 <ArrowDown className="size-4" aria-hidden />
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => (update((d) => void d.scenes.splice(index + 1, 0, { ...structuredClone(scene), id: `s${Date.now().toString(36)}` })), setSelected(index + 1))} aria-label="Duplicate">
+              <Button size="sm" variant="ghost" disabled={locked} onClick={() => (update((d) => void d.scenes.splice(index + 1, 0, { ...structuredClone(scene), id: `s${Date.now().toString(36)}` })), setSelected(index + 1))} aria-label="Duplicate">
                 <Copy className="size-4" aria-hidden />
               </Button>
-              <Button size="sm" variant="ghost" disabled={spec.scenes.length <= 1} onClick={() => (update((d) => void d.scenes.splice(index, 1)), setSelected(Math.max(0, index - 1)))} aria-label="Delete scene">
+              <Button size="sm" variant="ghost" disabled={locked || spec.scenes.length <= 1} onClick={() => (update((d) => void d.scenes.splice(index, 1)), setSelected(Math.max(0, index - 1)))} aria-label="Delete scene">
                 <Trash2 className="size-4" aria-hidden />
               </Button>
             </div>
@@ -350,13 +420,15 @@ export default function CreationEditor() {
           )}
           <Card>
             <CardHeader title="Change it by chat" description="Say what to change. Only the parts it touches are made again." />
-            <div className="px-4 pb-4">
+            <div className="p-4">
               <ChatPanel
                 creationId={c.id}
-                onApplied={(next, updated) => {
-                  setSpec(creationSpec.parse(structuredClone(next)));
+                disabled={busy || render.isPending}
+                beforeSend={flush}
+                onSending={setChatting}
+                onApplied={(updated) => {
+                  load(updated);
                   queryClient.setQueryData(["creation", creationId], (old: (Creation & { renders: Render[] }) | undefined) => (old ? { ...old, ...updated } : old));
-                  setVersion((v) => v + 1);
                 }}
               />
             </div>
@@ -383,7 +455,7 @@ export default function CreationEditor() {
         </div>
 
         {/* Inspector */}
-        <div className="space-y-4">
+        <fieldset disabled={locked} className="min-w-0 space-y-4 disabled:opacity-60">
           <Card>
             <CardHeader title={multiScene ? `${c.type === "carousel" ? "Slide" : "Scene"} ${index + 1}` : "Content"} />
             <div className="space-y-3 p-4">
@@ -558,7 +630,7 @@ export default function CreationEditor() {
               </Field>
             </div>
           </Card>
-        </div>
+        </fieldset>
       </div>
     </>
   );

@@ -16,10 +16,6 @@ export const notFound = (what = "Resource") => new AppError(404, "not_found", `$
 export const badRequest = (message: string, details?: unknown) => new AppError(400, "bad_request", message, details);
 export const unauthorized = () => new AppError(401, "unauthorized", "Sign in or send a valid API key");
 export const conflict = (message: string) => new AppError(409, "conflict", message);
-/** 409 when the tracker or project already has a queued or running run. `details.reason` lets callers tell it apart. */
-export const runInProgress = (message: string) => new AppError(409, "conflict", message, { reason: "run_in_progress" });
-export const isRunInProgress = (error: unknown) =>
-  error instanceof AppError && (error.details as { reason?: string } | undefined)?.reason === "run_in_progress";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -43,6 +39,13 @@ export function parse<T extends z.ZodType>(schema: T, input: unknown): z.infer<T
     throw new AppError(400, "validation_error", first ? `${first.path || "body"}: ${first.message}` : "Invalid input", details);
   }
   return result.data;
+}
+
+/** The same for a PATCH, where a body that changes nothing is a mistake worth reporting. */
+export function parseChanges<T extends z.ZodType<Record<string, unknown>>>(schema: T, input: unknown): z.infer<T> {
+  const changes = parse(schema, input ?? {});
+  if (!Object.values(changes).some((value) => value !== undefined)) throw badRequest("Nothing to change. Send at least one field.");
+  return changes;
 }
 
 // Postgres unique_violation, whether thrown directly or wrapped by the query builder.

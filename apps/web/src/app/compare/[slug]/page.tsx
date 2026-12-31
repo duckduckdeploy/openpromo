@@ -169,7 +169,7 @@ export default async function ComparePage({ params }: ComparePageProps) {
                 ))}
               </ul>
               <p className="mt-8 text-center text-muted">
-                OpenPromo does not publish or schedule posts, and has no AI avatars. It makes the media, from your brand.{' '}
+                OpenPromo does not publish or schedule posts, and has no AI avatar library. It makes the media, from your brand.{' '}
                 <Link href="/features" className="font-medium text-accent-text underline underline-offset-4">
                   See every feature
                 </Link>

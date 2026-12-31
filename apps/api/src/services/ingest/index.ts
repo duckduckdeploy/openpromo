@@ -122,6 +122,24 @@ function set(object: Record<string, unknown>, dotted: string, value: unknown) {
   target[keys.at(-1)!] = value;
 }
 
+/**
+ * Ids for the selling points of a new read: a point that was there before keeps its id, and a new one
+ * gets a number that no earlier point and no creation (`inUse`) has. Creations refer to points by id,
+ * so reusing one would quietly tie an old video to a different claim.
+ */
+export function pointIds(previous: BrandProfile["positioning"]["points"], inUse: string[] = []): (title: string, quote: string) => string {
+  const key = (s: string | undefined) => s?.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim() ?? "";
+  const taken = new Set<string>();
+  let last = Math.max(0, ...[...previous.map((p) => p.id), ...inUse].map((id) => Number(/^p(\d{1,6})$/.exec(id)?.[1] ?? 0)));
+  return (title, quote) => {
+    const free = previous.filter((p) => !taken.has(p.id));
+    const same = free.find((p) => key(p.title) === key(title)) ?? free.find((p) => key(quote) !== "" && key(p.source?.quote) === key(quote));
+    const id = same?.id ?? `p${++last}`;
+    taken.add(id);
+    return id;
+  };
+}
+
 /** A fresh profile, with every field the user edited by hand kept from the old one. */
 export function mergeProfile(previous: BrandProfile | null, fresh: BrandProfile): BrandProfile {
   if (!previous?.edited.length) return fresh;
@@ -296,10 +314,17 @@ export async function ingestProject(project: Project): Promise<void> {
   const { data: extracted } = await extractBrand(yep, { pages, screenshot: desktop ? { mimeType: "image/jpeg", bytes: desktop } : undefined, hints });
 
   // Grounding: a selling point keeps its source only when the quote is really on the site.
-  const points = extracted.points.slice(0, 20).map((p, i) => {
+  const [before] = await dataDb.select({ brand: schema.projects.brand }).from(schema.projects).where(eq(schema.projects.id, projectId));
+  const known = before?.brand ?? null;
+  const specs = await dataDb.select({ spec: schema.creations.spec }).from(schema.creations).where(eq(schema.creations.projectId, projectId));
+  const idFor = pointIds(
+    known?.positioning.points ?? [],
+    specs.flatMap(({ spec }) => spec.scenes.flatMap((scene) => scene.pointIds)),
+  );
+  const points = extracted.points.slice(0, 20).map((p) => {
     const url = findQuote(p.quote, pages, p.url);
     return {
-      id: `p${i + 1}`,
+      id: idFor(p.title, p.quote),
       title: p.title.slice(0, 120),
       detail: p.detail.slice(0, 600),
       kind: p.kind,
@@ -326,12 +351,13 @@ export async function ingestProject(project: Project): Promise<void> {
       avoid: extracted.avoid.slice(0, 30),
     },
     visual: {
-      colors: visual?.colors ?? { background: "#ffffff", text: "#111111", primary: "#e5484d", onPrimary: "#ffffff", accent: "#1d4ed8", muted: "#6b7280", palette: [] },
-      fonts: { heading: visual?.heading ?? { family: "Inter", google: true }, body: visual?.body ?? { family: "Inter", google: true } },
-      logoAssetId,
-      radius: visual?.radius ?? 12,
+      // When Chrome could not open the site this time, the look found by an earlier read still holds.
+      colors: visual?.colors ?? known?.visual.colors ?? { background: "#ffffff", text: "#111111", primary: "#e5484d", onPrimary: "#ffffff", accent: "#1d4ed8", muted: "#6b7280", palette: [] },
+      fonts: { heading: visual?.heading ?? known?.visual.fonts.heading ?? { family: "Inter", google: true }, body: visual?.body ?? known?.visual.fonts.body ?? { family: "Inter", google: true } },
+      logoAssetId: logoAssetId ?? known?.visual.logoAssetId ?? null,
+      radius: visual?.radius ?? known?.visual.radius ?? 12,
       // Below 0.18 white text reads better than black: a dark site.
-      theme: luminance(visual?.colors.background ?? "#ffffff") < 0.18 ? "dark" : "light",
+      theme: luminance((visual ?? known?.visual)?.colors.background ?? "#ffffff") < 0.18 ? "dark" : "light",
       typography: extracted.typography.slice(0, 240),
       imageryStyle: extracted.imageryStyle.slice(0, 8).map((tag) => tag.slice(0, 60)),
     },

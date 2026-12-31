@@ -56,7 +56,7 @@ export const control: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: Bot,
     title: 'Real text, real claims',
-    body: 'Text is always real text in your fonts, never drawn by an AI model. Figures that are not on your website are flagged before you render.',
+    body: 'Titles and captions are real text in your fonts, not drawn by an AI model (only the poster templates draw their own lettering). Figures that are not on your website are flagged before you render.',
   },
 ];
 
@@ -82,7 +82,7 @@ export const homeFaqs: Faq[] = [
   {
     question: 'What does the AI do, and what does it not do?',
     answer: [
-      'AI reads your website, writes ideas, captions and scripts, and can make backdrop pictures, B-roll clips, voiceovers and music. It never draws your text: headlines and captions are real text set in your brand fonts by templates.',
+      'AI reads your website, writes ideas, captions and scripts, and can make backdrop pictures, B-roll clips, voiceovers and music. Headlines and captions are real text set in your brand fonts by templates. Only the designed-poster templates let the model draw lettering.',
     ],
   },
   {
