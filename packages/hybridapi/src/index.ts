@@ -1,12 +1,12 @@
-export { createYepApi, DEFAULT_BASE_URL } from './client';
-export type { CallOptions, YepApi, YepApiOptions, YepCallInfo, YepResult } from './client';
-export { YepApiError, isYepApiError } from './errors';
+export { createHybridApi, DEFAULT_BASE_URL } from './client';
+export type { CallOptions, HybridApi, HybridApiOptions, HybridCallInfo, HybridResult } from './client';
+export { HybridApiError, isHybridApiError } from './errors';
 export type {
-  YepApiClientErrorCode,
-  YepApiErrorCode,
-  YepApiErrorInit,
-  YepApiErrorKind,
-  YepApiServerErrorCode,
+  HybridApiClientErrorCode,
+  HybridApiErrorCode,
+  HybridApiErrorInit,
+  HybridApiErrorKind,
+  HybridApiServerErrorCode,
 } from './errors';
 export { computeCost, estimateCost, pricing } from './pricing';
 export type { CallCost, CostEstimate, PriceRule } from './pricing';

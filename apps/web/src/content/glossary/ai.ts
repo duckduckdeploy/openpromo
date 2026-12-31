@@ -438,7 +438,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo reels and promo videos can include an AI voiceover that reads the script, with scene timing following the voice. Voiceover costs about $0.01 a scene on your YepAPI key and can be turned off.',
+      body: 'OpenPromo reels and promo videos can include an AI voiceover that reads the script, with scene timing following the voice. Voiceover costs about $0.01 a scene on your HybridAPI key and can be turned off.',
       href: '/features/ai-reel-generator',
       label: 'See the reel generator',
     },
@@ -517,7 +517,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo can add an AI-made music bed under the voiceover of a reel or promo video, at about $0.08 a reel on your own YepAPI key. You can turn it off.',
+      body: 'OpenPromo can add an AI-made music bed under the voiceover of a reel or promo video, at about $0.08 a reel on your own HybridAPI key. You can turn it off.',
       href: '/features/ai-reel-generator',
       label: 'See the reel generator',
     },
@@ -1038,7 +1038,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo runs on your own YepAPI key: OpenPromo adds no markup, every call is listed with its cost and a monthly limit stops spending at the line you set. Stored keys are encrypted at rest.',
+      body: 'OpenPromo runs on your own HybridAPI key: OpenPromo adds no markup, every call is listed with its cost and a monthly limit stops spending at the line you set. Stored keys are encrypted at rest.',
       href: '/docs/costs-and-limits',
       label: 'See costs and limits',
     },

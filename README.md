@@ -34,7 +34,7 @@
 
 **OpenPromo** ([openpromo.gg](https://openpromo.gg)) turns your website into social posts, carousels, reels, promo videos and tutorials. Add your site and OpenPromo reads it into a brand profile: what you sell, who for, how you sound, your colours, fonts, logo and products. Every image and video is made from that profile, in your own fonts and colours, saying only what your site says.
 
-Open source and self-hostable. Bring your own [YepAPI](https://yepapi.com?ref=openpromo) key: OpenPromo charges nothing, every call is listed with its cost, and a monthly limit stops spending before it crosses the line you set.
+Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.com/?ref=openpromo) key: OpenPromo charges nothing, every call is listed with its cost, and a monthly limit stops spending before it crosses the line you set.
 
 ⭐ **If OpenPromo is useful to you, a star helps other people find it.**
 
@@ -50,7 +50,7 @@ Open source and self-hostable. Bring your own [YepAPI](https://yepapi.com?ref=op
 - 🔤 **Real text, never garbled.** Titles and captions are real text in your brand's fonts. Characters stay the same from scene to scene: each is drawn once as a reference sheet.
 - 💬 **Change it by chat.** "Make it blue", "the owl wears a red scarf", "shorter voiceover": only what the change touches is made again.
 - 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed.
-- 💸 **No surprise bills.** Pay YepAPI per use with your own key. Generated pieces are kept, so re-rendering after an edit only pays for what is new.
+- 💸 **No surprise bills.** Pay HybridAPI per use with your own key. Generated pieces are kept, so re-rendering after an edit only pays for what is new.
 - 🤖 **Agents included.** 20 MCP tools, a REST API and a Claude plugin with ready-made skills.
 
 ## 🧰 What you can make
@@ -94,7 +94,7 @@ Open source and self-hostable. Bring your own [YepAPI](https://yepapi.com?ref=op
   </tr>
 </table>
 
-Scenes come in ten layouts (hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer, call to action) and three looks (clean, bold, photo). One scene renders in any size; text shrinks until it fits, and colour pairs that would be hard to read are fixed.
+Scenes come in eleven layouts (hero, statement, big number, list, quote, screenshot in a device frame, product, picture and text, offer, call to action, full frame) and three looks (clean, bold, photo). One scene renders in any size; text shrinks until it fits, and colour pairs that would be hard to read are fixed.
 
 ## 🐳 Self-host with Docker
 
@@ -120,8 +120,9 @@ One image runs everything: Postgres, the API with its MCP server, background wor
 **On a cloud server with your own domain**, add HTTPS with automatic Let's Encrypt certificates:
 
 1. Point your domain, `app.` and `api.` at the server.
-2. Set `OPENPROMO_DOMAIN`, `APP_URL`, `WEB_URL`, `PUBLIC_API_URL` and `POSTGRES_PASSWORD` in `.env`.
+2. Set `OPENPROMO_DOMAIN`, `APP_URL`, `WEB_URL`, `PUBLIC_API_URL` and `POSTGRES_PASSWORD` (`openssl rand -hex 32`) in `.env`.
 3. Run `docker compose --profile https up -d --build`.
+4. Create your account, then set `ALLOW_SIGNUP=false` and run the command again, so nobody else can sign up.
 
 The [self-hosting guide](https://openpromo.gg/docs/self-hosting) covers servers, updates, backups and every setting.
 
@@ -153,7 +154,7 @@ Set `OPENPROMO_MCP_URL` to point it at a self-hosted install.
 
 ## 💳 What it costs
 
-The software is free. Generation runs on your own [YepAPI](https://yepapi.com?ref=openpromo) key, at YepAPI's prices:
+The software is free. Generation runs on your own [HybridAPI](https://www.hybridapi.com/?ref=openpromo) key, at HybridAPI's prices:
 
 | Step | Typical cost |
 |---|---|
@@ -174,7 +175,7 @@ pnpm typecheck
 pnpm test
 ```
 
-Chrome comes with Puppeteer and FFmpeg with `ffmpeg-static`, so there is nothing else to install. The tests need no database, network or API keys: `apps/api/test` runs the real API against an in-memory Postgres (PGlite) with the real migrations and a stand-in for YepAPI (`apps/api/src/testing/fake-yepapi.ts`) that answers in YepAPI's shapes and makes real image, audio and video files. The brand and render tests drive real headless Chrome and render a real MP4. For local work without a key, run `pnpm --filter @openpromo/api fake-yepapi` and set `YEPAPI_BASE_URL=http://localhost:4199`.
+Chrome comes with Puppeteer and FFmpeg with `ffmpeg-static`, so there is nothing else to install. The tests need no database, network or API keys: `apps/api/test` runs the real API against an in-memory Postgres (PGlite) with the real migrations and a stand-in for HybridAPI (`apps/api/src/testing/fake-hybridapi.ts`) that answers in HybridAPI's shapes and makes real image, audio and video files. The brand and render tests drive real headless Chrome and render a real MP4. For local work without a key, run `pnpm --filter @openpromo/api fake-hybridapi` and set `HYBRIDAPI_BASE_URL=http://localhost:4199`.
 
 `apps/api/scripts/preview-templates.ts` renders every layout in every size for a sample brand, to check template changes by eye.
 
@@ -183,17 +184,17 @@ apps/api          Fastify API, MCP server, background worker (pg-boss), website 
 apps/app          Dashboard (Next.js)
 apps/web          Public site and docs (Next.js)
 packages/render   Scene layouts, the video composition, captions and pre-render checks
-packages/yepapi   Typed YepAPI client: chat, scraping, media jobs, price estimates
+packages/hybridapi   Typed HybridAPI client: chat, scraping, media jobs, price estimates
 packages/shared   Brand profile, creation spec, formats and colour helpers
 plugins/openpromo Claude plugin: MCP connection and skills
 ```
 
 ## 🔐 Security
 
-- Stored YepAPI keys are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and never returned by the API. API keys are stored as SHA-256 hashes and shown once.
+- Stored HybridAPI keys are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and never returned by the API. API keys are stored as SHA-256 hashes and shown once.
 - OAuth for MCP clients: dynamic client registration and PKCE (S256), exact redirect URIs, single-use codes, one-hour access tokens, rotating refresh tokens stored as hashes.
-- The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources.
-- Paid calls are not retried after a server error or a lost connection, since they may already have been billed. A spending limit refuses any call whose estimated price would cross it.
+- The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources. Pages load through a proxy that checks each address as it connects, so a DNS answer that changes in between does not get through.
+- Paid calls are not retried after a server error or a lost connection, since they may already have been billed. A spending limit refuses any call whose estimated price would cross it, counting pictures and clips that are still being made.
 - In Docker, the app, site and API listen only on the machine itself. The optional Caddy service is the only thing facing the internet.
 
 ## 🙏 Built on

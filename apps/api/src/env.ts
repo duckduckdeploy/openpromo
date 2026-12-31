@@ -1,9 +1,12 @@
 import { z } from "zod";
 
+/** Docker Compose passes variables that are not set as empty strings. */
+const orUnset = <T extends z.ZodType>(type: T) => z.preprocess((value) => (value === "" ? undefined : value), type);
+
 const schema = z.object({
   NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
   DATABASE_URL: z.string().min(1),
-  // Project data (trackers, rankings, audits, AI runs…) lives in its own database. Unset: the same
+  // Project data (brand profiles, assets, ideas, creations, renders…) lives in its own database. Unset: the same
   // server and credentials as DATABASE_URL, database name + "_data", created if missing.
   DATA_DATABASE_URL: z.string().min(1).optional(),
   API_PORT: z.coerce.number().default(4100),
@@ -17,7 +20,8 @@ const schema = z.object({
   ENCRYPTION_KEY: z
     .string()
     .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
-  YEPAPI_BASE_URL: z.string().url().default("https://api.yepapi.com"),
+  // HybridAPI was called YepAPI until December 2026, and this YEPAPI_BASE_URL. That name still works, see below.
+  HYBRIDAPI_BASE_URL: z.string().url().default("https://api.hybridapi.com"),
   // Set to "false" to run the HTTP server without the background worker.
   RUN_WORKER: z.enum(["true", "false"]).default("true"),
   // Proxies in front of the API whose X-Forwarded-For is trusted for the client's address. 0 by
@@ -26,10 +30,12 @@ const schema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   // A header your edge proxy sets to the visitor's address and visitors cannot set themselves,
   // e.g. cf-connecting-ip behind Cloudflare or x-real-ip from nginx. Sign-in rate limits use it.
-  CLIENT_IP_HEADER: z.string().regex(/^[a-z0-9-]+$/i).optional(),
+  CLIENT_IP_HEADER: orUnset(z.string().regex(/^[a-z0-9-]+$/i).optional()),
+  // "false" stops new accounts being made, once everyone who needs one has it.
+  ALLOW_SIGNUP: orUnset(z.enum(["true", "false"]).default("true")),
   // Where generated and uploaded files are kept: a folder (a Docker volume in production).
   MEDIA_DIR: z.string().min(1).default("./data/media"),
-  // Renders at once (Chromium + FFmpeg are CPU and memory heavy), and AI media jobs at once.
+  // Renders at once (Chromium + FFmpeg are CPU and memory heavy), and AI media jobs at once in each render.
   RENDER_CONCURRENCY: z.coerce.number().int().min(1).max(8).default(1),
   MEDIA_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
   // A Chrome or Chromium binary for ingest screenshots and rendering. Unset: the one Puppeteer installed.
@@ -53,7 +59,8 @@ const schema = z.object({
   INGEST_MAX_PAGES: z.coerce.number().int().min(1).max(50).default(8),
 });
 
-const parsed = schema.safeParse(process.env);
+const { YEPAPI_BASE_URL, ...variables } = process.env;
+const parsed = schema.safeParse(YEPAPI_BASE_URL && !variables.HYBRIDAPI_BASE_URL ? { ...variables, HYBRIDAPI_BASE_URL: YEPAPI_BASE_URL } : variables);
 if (!parsed.success) {
   const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
   console.error(`Invalid environment:\n${lines.join("\n")}\nSee .env.example.`);

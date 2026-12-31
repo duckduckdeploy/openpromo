@@ -6,7 +6,9 @@ import sharp from "sharp";
 import { dataDb, schema } from "../db";
 import type { AssetKind, AssetRole, AssetSource } from "../db/data-schema";
 import { env } from "../env";
-import { mediaDurationMs, videoSize } from "./ffmpeg";
+import { badRequest } from "./errors";
+import { isOrdinaryMedia, mediaDurationMs, videoSize } from "./ffmpeg";
+import { matchesMime } from "./file-type";
 import { deleteObject, getObject, listObjects, objectStorageEnabled, putObject } from "./object-storage";
 
 /**
@@ -99,10 +101,17 @@ export async function saveAsset(input: NewAsset) {
   const { bytes, mime } = normalise(input.bytes, input.mime);
   const relative = `${input.projectId}/${id}.${extensionFor(mime)}`;
   const full = absolutePath(relative);
+  const kind = kindFor(mime);
+  // Files from people and websites must be what they say they are before anything opens them.
+  const outside = input.source === "upload" || input.source === "website";
+  if (outside && !matchesMime(bytes, mime)) throw badRequest("This file is not what its type says. Export it again as PNG, JPEG, WebP, SVG, GIF, MP4, WebM, MP3, WAV or M4A.");
   await mkdir(path.dirname(full), { recursive: true });
   await writeFile(full, bytes);
+  if (outside && (kind === "video" || kind === "audio") && !(await isOrdinaryMedia(full))) {
+    await rm(full, { force: true });
+    throw badRequest("This file could not be read, or it uses an unusual format. Export it as MP4 (H.264), WebM, MP3, WAV or M4A.");
+  }
 
-  const kind = kindFor(mime);
   let width: number | null = null;
   let height: number | null = null;
   let durationMs: number | null = null;
@@ -117,7 +126,7 @@ export async function saveAsset(input: NewAsset) {
 
   if (objectStorageEnabled()) await putObject(relative, bytes, mime);
 
-  const [row] = await dataDb
+  const insert = dataDb
     .insert(schema.assets)
     .values({
       id,
@@ -139,7 +148,15 @@ export async function saveAsset(input: NewAsset) {
       creationId: input.creationId ?? null,
     })
     .returning();
-  return row!;
+  try {
+    const [row] = await insert;
+    return row!;
+  } catch (error) {
+    // Its project was deleted meanwhile, for example: a file no row points at would stay for ever.
+    await rm(full, { force: true });
+    if (objectStorageEnabled()) await deleteObject(relative).catch(() => {});
+    throw error;
+  }
 }
 
 export type Asset = typeof schema.assets.$inferSelect;
@@ -184,7 +201,7 @@ export async function deleteProjectFiles(projectId: string): Promise<void> {
 
 /**
  * A reference image for a model, which takes exactly one: the given images side by side on a
- * white sheet, each scaled to fit, at most `max` pixels on the long side. YepAPI has no way to
+ * white sheet, each scaled to fit, at most `max` pixels on the long side. HybridAPI has no way to
  * send a logo and a product as two images, so the prompt names their positions instead.
  */
 export async function referenceSheet(images: Buffer[], max = 1536): Promise<{ mimeType: string; base64: string }> {

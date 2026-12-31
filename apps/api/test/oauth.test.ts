@@ -112,6 +112,19 @@ describe("OAuth registration", () => {
     expect(res.headers["access-control-expose-headers"]).toBe("www-authenticate");
   });
 
+  it("answers signed-in browser MCP clients with the same CORS headers", async () => {
+    const { api } = await readyUser();
+    const { key } = await api.ok<{ key: string }>("POST", "/api-keys", { name: "browser" });
+    const res = await (await getApp()).inject({
+      method: "POST",
+      url: "/mcp",
+      headers: { authorization: `Bearer ${key}`, origin: "https://inspector.example", "content-type": "application/json", accept: "application/json, text/event-stream" },
+      payload: { jsonrpc: "2.0", id: 1, method: "tools/list", params: {} },
+    });
+    expect(res.statusCode).toBe(200);
+    expect(res.headers["access-control-allow-origin"]).toBe("https://inspector.example");
+  });
+
   it("registers public clients with https or loopback redirect URIs only", async () => {
     const res = await raw("POST", "/oauth/register", { json: { client_name: "ChatGPT", redirect_uris: [REDIRECT] } });
     expect(res.status).toBe(201);
@@ -161,7 +174,7 @@ describe("OAuth sign-in for ChatGPT", () => {
     const who = await mcp(access, "tools/call", { name: "whoami", arguments: {} });
     expect(who.body.result.content[0].text).toContain(user.email);
 
-    // The token works on REST too, but cannot manage keys or Google links.
+    // The token works on REST too, but cannot manage keys or the spending limit.
     const asApp = client({ apiKey: access });
     expect((await asApp.ok("GET", "/me")).user.email).toBe(user.email);
     expect((await asApp.post("/api-keys", { name: "x" })).status).toBe(403);

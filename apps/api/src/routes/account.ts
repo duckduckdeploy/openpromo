@@ -1,13 +1,16 @@
+import { verifyPassword } from "better-auth/crypto";
 import { and, desc, eq, gte, sql } from "drizzle-orm";
-import type { FastifyInstance } from "fastify";
+import type { FastifyInstance, FastifyRequest } from "fastify";
 import { z } from "zod";
-import { db, schema } from "../db";
+import { dataDb, db, schema } from "../db";
 import { requireSessionUser, requireUser } from "../lib/context";
 import { encrypt, newApiKey } from "../lib/crypto";
-import { badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { deleteProjectFiles } from "../lib/media-store";
+import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { fixedWindow } from "../lib/visitor";
 import { env } from "../env";
-import { isYepApiError } from "@openpromo/yepapi";
-import { getYep, monthSpend, monthStart, verifyYepKey } from "../lib/yep";
+import { isHybridApiError } from "@openpromo/hybridapi";
+import { getHybridApi, monthSpend, monthStart, verifyHybridKey } from "../lib/hybridapi";
 
 async function settingsFor(userId: string) {
   const [row] = await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, userId)).limit(1);
@@ -33,15 +36,23 @@ export async function accountRoutes(app: FastifyInstance) {
     };
   });
 
-  // Store (or replace) the user's YepAPI key. The key is checked first and never returned.
-  app.put("/settings/yepapi-key", async (request) => {
+  // Store (or replace) the user's HybridAPI key. The key is checked first and never returned.
+  // HybridAPI was called YepAPI until December 2026. The route's old name still works, and field names
+  // and error codes that clients may read keep theirs.
+  for (const path of ["/settings/hybridapi-key", "/settings/yepapi-key"]) {
+    app.put(path, saveKey);
+    app.delete(path, removeKey);
+  }
+
+  async function saveKey(request: FastifyRequest) {
     const user = await requireSessionUser(request);
     const { apiKey } = parse(z.object({ apiKey: z.string().trim().min(8).max(200) }), request.body);
-    const check = await verifyYepKey(apiKey);
+    const check = await verifyHybridKey(apiKey);
     if (!check.ok) throw badRequest(check.message);
     const values = {
       yepapiKeyEnc: encrypt(apiKey),
-      yepapiKeyHint: `${apiKey.slice(0, 7)}…${apiKey.slice(-4)}`,
+      // The prefix (ha_sk_, or yep_sk_ on older keys) and the last four characters.
+      yepapiKeyHint: `${/^[a-z]+_sk_/.exec(apiKey)?.[0] ?? ""}…${apiKey.slice(-4)}`,
       yepapiKeyCheckedAt: new Date(),
     };
     await db
@@ -49,16 +60,16 @@ export async function accountRoutes(app: FastifyInstance) {
       .values({ userId: user.id, ...values })
       .onConflictDoUpdate({ target: schema.userSettings.userId, set: values });
     return { ok: true, data: await settingsFor(user.id) };
-  });
+  }
 
-  app.delete("/settings/yepapi-key", async (request) => {
+  async function removeKey(request: FastifyRequest) {
     const user = await requireSessionUser(request);
     await db
       .update(schema.userSettings)
       .set({ yepapiKeyEnc: null, yepapiKeyHint: null, yepapiKeyCheckedAt: null })
       .where(eq(schema.userSettings.userId, user.id));
     return { ok: true, data: await settingsFor(user.id) };
-  });
+  }
 
   app.put("/settings/budget", async (request) => {
     const user = await requireSessionUser(request);
@@ -107,10 +118,10 @@ export async function accountRoutes(app: FastifyInstance) {
     return { ok: true, data: { since, total: total ?? { costUsd: 0, calls: 0 }, byFeature, byDay, recent } };
   });
 
-  // The YepAPI account balance (free to read) next to this month's spend and limit.
+  // The HybridAPI account balance (free to read) next to this month's spend and limit.
   app.get("/balance", async (request) => {
     const user = await requireUser(request);
-    const yep = await getYep({ userId: user.id, feature: "account", freeOnly: true });
+    const hybrid = await getHybridApi({ userId: user.id, feature: "account", freeOnly: true });
     const [settings] = await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, user.id)).limit(1);
     const [usage] = await db
       .select({ calls: sql<number>`count(*) filter (where ${schema.usageLog.costUsd} > 0)::int` })
@@ -118,14 +129,37 @@ export async function accountRoutes(app: FastifyInstance) {
       .where(and(eq(schema.usageLog.userId, user.id), gte(schema.usageLog.createdAt, monthStart())));
     const month = { calls: usage?.calls ?? 0, spentUsd: Math.round((await monthSpend(user.id)) * 10_000) / 10_000, budgetUsd: settings?.monthlyBudgetUsd ?? null };
     try {
-      const { data } = await yep.account.balance();
+      const { data } = await hybrid.account.balance();
       return { ok: true, data: { ...data, available: true, month, checkedAt: new Date() } };
     } catch (error) {
-      if (isYepApiError(error) && error.isNotFound) {
+      if (isHybridApiError(error) && error.isNotFound) {
         return { ok: true, data: { balanceUsd: null, balanceCents: null, autoTopup: null, available: false, month, checkedAt: new Date() } };
       }
       throw error;
     }
+  });
+
+  // Deletes the account and everything in it. Always asks for the password, so an unlocked browser
+  // is not enough.
+  const guessAllowed = fixedWindow(10, 15 * 60_000);
+  app.post("/account/delete", async (request) => {
+    const user = await requireSessionUser(request);
+    if (!guessAllowed(user.id)) throw new AppError(429, "rate_limited", "Too many attempts. Try again in 15 minutes.");
+    const { password } = parse(z.object({ password: z.string().min(1).max(200) }), request.body);
+    const [login] = await db
+      .select({ hash: schema.account.password })
+      .from(schema.account)
+      .where(and(eq(schema.account.userId, user.id), eq(schema.account.providerId, "credential")))
+      .limit(1);
+    if (!login?.hash || !(await verifyPassword({ hash: login.hash, password }))) throw badRequest("That password is not right.");
+
+    // Project data first: if this stops halfway the account is still there to try again from.
+    const projects = await dataDb.delete(schema.projects).where(eq(schema.projects.userId, user.id)).returning({ id: schema.projects.id });
+    await dataDb.delete(schema.apiCache).where(eq(schema.apiCache.userId, user.id));
+    for (const project of projects) await deleteProjectFiles(project.id);
+    // Sessions, keys, settings, usage and connected agents go with the user row.
+    await db.delete(schema.user).where(eq(schema.user.id, user.id));
+    return { ok: true };
   });
 
   app.get("/api-keys", async (request) => {

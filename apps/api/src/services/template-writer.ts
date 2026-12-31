@@ -14,7 +14,7 @@ import {
   type SceneLayout,
 } from "@openpromo/shared";
 import { readingSeconds } from "@openpromo/render";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, TEXT_MODELS } from "../lib/ai";
 import { AppError } from "../lib/errors";
@@ -137,7 +137,7 @@ function layoutFor(t: PromoTemplate, written: SceneLayout): SceneLayout {
 }
 
 export async function writeFromTemplate(
-  yep: YepApi,
+  hybrid: HybridApi,
   input: DraftInput & { templateId: string },
 ): Promise<{ title: string; caption: string; spec: CreationSpec; costUsd: number }> {
   const template = getTemplate(input.templateId);
@@ -168,7 +168,7 @@ export async function writeFromTemplate(
   let problems: string[] = [];
   // One retry when the draft is unusable: too few scenes for the template, or AI scenes with nothing to draw.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await chatJson(yep, { model: TEXT_MODELS.write, system, user: user + note, schema: writtenTemplateCreation, name: "creation", temperature: 0.8, maxTokens: 14000 });
+    const result = await chatJson(hybrid, { model: TEXT_MODELS.write, system, user: user + note, schema: writtenTemplateCreation, name: "creation", temperature: 0.8, maxTokens: 14000 });
     costUsd += result.costUsd;
     data = result.data;
     problems = draftProblems(template, input.type, data);
@@ -198,13 +198,13 @@ Your previous draft was unusable: ${problems.join("; ")}. Write the whole thing 
     if (["layout", "screens", "motion-text"].includes(r)) {
       const id = assetRef(s.picture, known);
       const gen = s.picture.trim().startsWith("generate:") ? s.picture.trim().slice(9).trim() : "";
-      media = id ? { assetId: id } : gen && r === "layout" ? { generate: { kind: "image", prompt: gen, model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false } } : null;
+      media = id ? { assetId: id } : gen && r === "layout" ? { generate: { kind: "image", prompt: gen, model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 } } : null;
     } else if (s.visual.trim()) {
       const still = !videoClips;
       media = {
         generate: still
-          ? { kind: "image", prompt: s.visual, model: null, sourceAssetId: null, keyframe: null, castIds, referenceAssetIds: product ? [product] : [], allowText: r === "ai-poster" }
-          : { kind: "video", prompt: s.motion || "Subtle natural motion, gentle camera move", model: null, sourceAssetId: null, keyframe: s.visual, castIds, referenceAssetIds: product ? [product] : [], allowText: false },
+          ? { kind: "image", prompt: s.visual, model: null, sourceAssetId: null, keyframe: null, castIds, referenceAssetIds: product ? [product] : [], allowText: r === "ai-poster", take: 0 }
+          : { kind: "video", prompt: s.motion || "Subtle natural motion, gentle camera move", model: null, sourceAssetId: null, keyframe: s.visual, castIds, referenceAssetIds: product ? [product] : [], allowText: false, take: 0 },
         keepAudio: videoClips && keepAudio,
         motion: r === "stills-motion" ? (s.camera === "none" ? "push-in" : s.camera) : "none",
       };

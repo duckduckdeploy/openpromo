@@ -1,11 +1,11 @@
 /**
- * The YepAPI media models OpenPromo offers, with what each accepts and roughly what it costs.
+ * The HybridAPI media models OpenPromo offers, with what each accepts and roughly what it costs.
  *
- * YepAPI has no media-model list endpoint and its queue does not reject options a model does not
+ * HybridAPI has no media-model list endpoint and its queue does not reject options a model does not
  * support (the job fails later instead), so this table is the schema we check requests against.
  * Prices are estimates for budgets and reservations; the real charge is the job's `costUsd`.
- * Source: YepAPI docs, live calls and a side-by-side test of 18 image, 17 video and 16 voice models
- * on the same prompts (2026-10-26). The defaults are the winners on quality for the price.
+ * Source: HybridAPI docs, live calls and a side-by-side test of 18 image, 17 video and 16 voice models
+ * on the same prompts (2026-10-26); prices checked against the docs again on 2026-12-31. The defaults are the winners on quality for the price.
  */
 
 export type MediaKind = 'image' | 'video' | 'speech' | 'music';
@@ -129,12 +129,12 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     id: 'bytedance/seedance-1-5-pro',
     kind: 'video',
     label: 'Seedance 1.5 Pro',
-    note: 'Budget animation for characters and illustrations (no real faces)',
+    note: 'Animates characters and illustrations (no real faces); expensive',
     aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
     acceptsImage: true,
     durations: [4, 5, 6, 7, 8, 9, 10, 11, 12],
     resolutions: ['480p', '720p', '1080p'],
-    estimateUsd: 0.06,
+    estimateUsd: 0.46,
   },
   {
     id: 'google/veo-3-lite',
@@ -250,7 +250,7 @@ export function mediaModel(id: string): MediaModel | undefined {
 }
 
 /**
- * Estimated USD for one job. Unknown models are allowed through (YepAPI has more than we list),
+ * Estimated USD for one job. Unknown models are allowed through (HybridAPI has more than we list),
  * but their price is unknown, so they reserve a conservative $1.
  */
 export function estimateMediaUsd(model: string, prompt: string, options: { duration?: string } = {}): number {
@@ -271,7 +271,7 @@ export function estimateMediaUsd(model: string, prompt: string, options: { durat
 const round = (usd: number) => Math.round(usd * 10_000) / 10_000;
 
 /**
- * Problems with a request this model will fail on, found before paying for a submit. YepAPI only
+ * Problems with a request this model will fail on, found before paying for a submit. HybridAPI only
  * reports these once the job runs.
  */
 export function checkMediaRequest(model: string, request: { options?: Record<string, unknown>; hasImage?: boolean }): string[] {

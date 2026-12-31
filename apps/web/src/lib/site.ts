@@ -16,7 +16,7 @@ export const MCP_URL = `${PUBLIC_API_URL}/mcp`;
 
 export const SIGN_UP_URL = `${APP_URL}/sign-up`;
 export const SIGN_IN_URL = `${APP_URL}/sign-in`;
-export const YEPAPI_URL = 'https://yepapi.com?ref=openpromo';
+export const HYBRIDAPI_URL = 'https://www.hybridapi.com/?ref=openpromo';
 
 export const SITE_NAME = 'OpenPromo';
 /** Homepage title tag: keyword first. */

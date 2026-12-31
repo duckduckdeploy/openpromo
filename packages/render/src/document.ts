@@ -1,7 +1,7 @@
 import { getTemplate, MEDIA_FORMATS, type BrandProfile, type CameraMove, type CreationSpec, type MediaFormat } from "@openpromo/shared";
 import { captionLayer, captionPreset } from "./caption-styles";
 import { backdropOf, esc, lookOf, SCENE_CSS, sceneHtml, shapeOf, type SceneContext } from "./layouts";
-import { googleFontsHref, themeCss } from "./theme";
+import { googleFontsHrefs, themeColors, themeCss } from "./theme";
 
 /**
  * Whole HTML documents for the renderer: one scene as a still image, or every scene as a
@@ -20,10 +20,15 @@ export type DocumentInput = {
   assets: RenderAssets;
   /** Leave out the Google Fonts link (offline installs): the system fallbacks are used. */
   offlineFonts?: boolean;
+  /** A content security policy written into the page, for the editor's preview (see FIT_SCRIPT). */
+  csp?: string;
 };
 
-/** Shrinks each scene's type until nothing overflows, then marks the page ready. */
-const FIT_SCRIPT = `
+/**
+ * Shrinks each scene's type until nothing overflows, then marks the page ready. The only script
+ * in a still, so a policy can allow it by hash and nothing else.
+ */
+export const FIT_SCRIPT = `
 (function () {
   // Containers must not overflow in height; text must not overflow in width (a word too long for
   // the line). A headline's own height is left alone: display faces paint past their line box.
@@ -91,8 +96,11 @@ function context(input: DocumentInput, mode: "image" | "video"): SceneContext {
 
 function head(input: DocumentInput, extraCss = "", extraHead = "", extraFonts: Array<{ family: string; weights: number[] }> = []): string {
   const { width, height } = MEDIA_FORMATS[input.format];
-  const fonts = input.offlineFonts ? "" : `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="${esc(googleFontsHref(input.brand, extraFonts))}">`;
-  return `<meta charset="utf-8"><meta name="viewport" content="width=${width}, height=${height}">${extraHead}${fonts}
+  const fonts = input.offlineFonts ? "" : `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>${googleFontsHrefs(input.brand, extraFonts)
+    .map((href) => `<link rel="stylesheet" href="${esc(href)}">`)
+    .join("")}`;
+  const csp = input.csp ? `<meta http-equiv="Content-Security-Policy" content="${esc(input.csp)}">` : "";
+  return `<meta charset="utf-8">${csp}<meta name="viewport" content="width=${width}, height=${height}">${extraHead}${fonts}
 <style>${themeCss(input.brand, input.spec.colors)}
 :root { --w: ${width}px; --h: ${height}px; }
 ${SCENE_CSS}${extraCss}</style>`;
@@ -197,7 +205,7 @@ export function videoDocument(input: VideoInput): string {
     preset,
     style: input.spec.captionStyle,
     format: input.format,
-    primary: input.spec.colors?.primary ?? input.brand.visual.colors.primary,
+    primary: themeColors(input.brand, input.spec.colors).primary,
     width,
     height,
     track: 3,

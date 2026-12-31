@@ -14,7 +14,7 @@ import {
   type MediaFormat,
 } from "@openpromo/shared";
 import { readingSeconds } from "@openpromo/render";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, TEXT_MODELS } from "../lib/ai";
 import { AppError } from "../lib/errors";
@@ -79,7 +79,7 @@ const ideasSchema = z.object({
 export type DraftIdea = z.infer<typeof ideasSchema>["ideas"][number];
 
 export async function writeIdeas(
-  yep: YepApi,
+  hybrid: HybridApi,
   input: { brand: BrandProfile; count: number; goal?: IdeaGoal; channel?: string; type?: CreationType; notes?: string; avoidTitles?: string[] },
 ): Promise<{ ideas: DraftIdea[]; costUsd: number }> {
   const asks = [
@@ -92,7 +92,7 @@ export async function writeIdeas(
   ]
     .filter(Boolean)
     .join("\n");
-  const { data, costUsd } = await chatJson(yep, {
+  const { data, costUsd } = await chatJson(hybrid, {
     model: TEXT_MODELS.write,
     system: `You are a social media strategist who writes specific, scroll-stopping posts for small businesses.\n\n${CREATIVE_RULES}`,
     user: `${brandBrief(input.brand)}\n\n${asks}`,
@@ -195,7 +195,7 @@ export type DraftInput = {
   voice?: boolean;
 };
 
-export async function writeCreation(yep: YepApi, input: DraftInput): Promise<{ title: string; caption: string; spec: CreationSpec; costUsd: number }> {
+export async function writeCreation(hybrid: HybridApi, input: DraftInput): Promise<{ title: string; caption: string; spec: CreationSpec; costUsd: number }> {
   const { width, height } = MEDIA_FORMATS[input.format];
   const isVideo = CREATION_TYPES[input.type].video;
   const assetList = input.assets.length
@@ -213,7 +213,7 @@ export async function writeCreation(yep: YepApi, input: DraftInput): Promise<{ t
     .filter(Boolean)
     .join("\n\n");
 
-  const { data, costUsd } = await chatJson(yep, {
+  const { data, costUsd } = await chatJson(hybrid, {
     model: TEXT_MODELS.write,
     system: `You are a senior creative director who makes on-brand social media posts and short promo videos from a business's own website content.\n\nLayouts: hero (headline + text + optional picture), statement (one big line), stat (a big figure), list (2–5 bullets), quote (a testimonial in headline + attribution), screenshot (a website screenshot in a device frame), product (product photo + price), split (picture beside text), offer (a badge with the offer), cta (logo + closing line + button).\n\n${CREATIVE_RULES}`,
     user,

@@ -66,7 +66,7 @@ export function ThemeSwitcher() {
               (event.currentTarget.parentElement?.children[OPTIONS.indexOf(next)] as HTMLElement | undefined)?.focus();
             }}
             className={cx(
-              "flex flex-1 items-center justify-center gap-1.5 rounded px-2 py-1 text-xs",
+              "flex min-w-0 flex-auto items-center justify-center gap-1 rounded px-1.5 py-1 text-xs",
               checked ? "bg-surface font-medium text-ink shadow-sm" : "text-muted hover:text-ink",
             )}
           >

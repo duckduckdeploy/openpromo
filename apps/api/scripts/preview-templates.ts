@@ -1,6 +1,6 @@
 /**
  * Renders every scene layout in every format for a sample brand, as PNGs, to check the templates
- * by eye. No YepAPI calls.
+ * by eye. No HybridAPI calls.
  *
  *   pnpm --filter @openpromo/api exec tsx scripts/preview-templates.ts <out-dir> [style] [image]
  *

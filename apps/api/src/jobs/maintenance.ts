@@ -1,10 +1,12 @@
 import { and, eq, lt } from "drizzle-orm";
 import { dataDb, schema } from "../db";
+import { cleanupOAuth } from "../services/oauth";
 import { defineJob } from "./queue";
 
 defineJob("maintenance.cleanup", 1, async (_data, log) => {
   const now = new Date();
   await dataDb.delete(schema.apiCache).where(lt(schema.apiCache.expiresAt, now));
+  await cleanupOAuth();
   // An ingest whose worker died (restart, crash) would show "reading…" forever.
   const stale = await dataDb
     .update(schema.projects)

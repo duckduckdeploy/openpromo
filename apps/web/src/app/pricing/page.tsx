@@ -6,7 +6,7 @@ import { FaqList } from '@/components/faq';
 import { JsonLd } from '@/components/json-ld';
 import { PriceTable } from '@/components/price-table';
 import { SectionHeader } from '@/components/section';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { priceRows, pricingFaqs } from '@/content/pricing';
 import { pageMeta } from '@/lib/metadata';
 import { breadcrumbList, faqPage } from '@/lib/schema';
@@ -16,7 +16,7 @@ export const metadata = pageMeta({
   title: 'OpenPromo Pricing: Free to Self-Host, Pay per Use',
   absoluteTitle: true,
   description:
-    'OpenPromo pricing: free to self-host, every feature unlimited on the hosted app today, and you pay only your own YepAPI usage, under a limit you set.',
+    'OpenPromo pricing: free to self-host, every feature unlimited on the hosted app today, and you pay only your own HybridAPI usage, under a limit you set.',
   path: '/pricing',
 });
 
@@ -48,7 +48,7 @@ export default function PricingPage() {
           <p className="mt-6 font-display text-2xl font-semibold text-balance text-ink md:text-[1.75rem]">Every feature, hosted or on your own server.</p>
           <p className="mx-auto mt-6 max-w-2xl text-xl leading-relaxed text-pretty text-muted">
             OpenPromo is open source and free to self-host. The hosted app costs nothing today. What you pay for is the AI work,
-            billed per use to your own YepAPI key, under a monthly limit you set.
+            billed per use to your own HybridAPI key, under a monthly limit you set.
           </p>
         </div>
       </section>
@@ -126,11 +126,11 @@ export default function PricingPage() {
           </article>
         </div>
         <p className="mx-auto mt-8 max-w-3xl text-center text-[0.9375rem] text-muted">
-          Both use your own YepAPI key for AI work, billed per use. Rendering images and carousels from templates costs nothing.
+          Both use your own HybridAPI key for AI work, billed per use. Rendering images and carousels from templates costs nothing.
         </p>
       </section>
 
-      <YepapiOffer examples tone="peach" />
+      <HybridapiOffer examples tone="peach" />
 
       {/* Price table */}
       <section aria-labelledby="table-title" className="band-cream container-page py-20 md:py-28">
@@ -143,7 +143,7 @@ export default function PricingPage() {
         <div className="mx-auto mt-14 max-w-4xl md:mt-16">
           <PriceTable caption="Typical prices for common actions" rows={priceRows} />
           <ul className="mt-6 space-y-3 text-[0.9375rem] text-muted">
-            <li>Prices at the time of writing, set by YepAPI, which may change them.</li>
+            <li>Prices at the time of writing, set by HybridAPI, which may change them.</li>
             <li>Generated pieces are cached: rendering again after an edit only pays for what is new.</li>
             <li>A monthly limit in Settings refuses any call whose price would cross it.</li>
           </ul>

@@ -1,4 +1,4 @@
-import { isYepApiError, type ChatMessage, type YepApi } from "@openpromo/yepapi";
+import { isHybridApiError, type ChatMessage, type HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { AppError } from "./errors";
 
@@ -15,7 +15,7 @@ export const TEXT_MODELS = {
   quick: "google/gemini-2.5-flash-lite",
 } as const;
 
-/** Used when a model's provider keeps failing (YepAPI's AI_UPSTREAM_ERROR after retries). */
+/** Used when a model's provider keeps failing (HybridAPI's AI_UPSTREAM_ERROR after retries). */
 const FALLBACK_MODEL: Record<string, string> = {
   [TEXT_MODELS.write]: "openai/gpt-5.5",
 };
@@ -66,7 +66,7 @@ The JSON must match this JSON Schema exactly:
 ${JSON.stringify(schema)}` }, ...rest];
 }
 
-export async function chatJson<T extends z.ZodType>(yep: YepApi, options: ChatJsonOptions<T>): Promise<{ data: z.infer<T>; costUsd: number }> {
+export async function chatJson<T extends z.ZodType>(hybrid: HybridApi, options: ChatJsonOptions<T>): Promise<{ data: z.infer<T>; costUsd: number }> {
   const jsonSchema = z.toJSONSchema(options.schema, { target: "draft-7", io: "input" }) as Record<string, unknown>;
   delete jsonSchema.$schema;
   const messages: ChatMessage[] = [
@@ -79,14 +79,14 @@ export async function chatJson<T extends z.ZodType>(yep: YepApi, options: ChatJs
   let structured = true;
   for (let attempt = 0; attempt < 2; attempt++) {
     const chat = () =>
-      yep.ai.chat({
+      hybrid.ai.chat({
         model,
         messages: structured ? messages : withSchemaInPrompt(messages, jsonSchema),
         temperature: options.temperature ?? 0.4,
         maxTokens: options.maxTokens ?? 8000,
         ...(structured ? { responseFormat: { type: "json_schema" as const, json_schema: { name: options.name, schema: jsonSchema } } } : {}),
       });
-    const upstream = (error: unknown) => isYepApiError(error) && error.code === "AI_UPSTREAM_ERROR";
+    const upstream = (error: unknown) => isHybridApiError(error) && error.code === "AI_UPSTREAM_ERROR";
     const result = await chat()
       // Structured output has its own failures upstream: the schema then goes in the prompt instead
       // (the answer is still validated below), and as a last resort to a comparable model.

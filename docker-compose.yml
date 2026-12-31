@@ -63,6 +63,11 @@ services:
       API_PORT: "4100"
       # Inside the image, whatever .env says: files go to the media volume.
       MEDIA_DIR: /data/media
+      # Who a visitor is, for rate limits. Caddy (the https profile, used with OPENPROMO_DOMAIN) sets
+      # x-real-ip and overwrites whatever a visitor sent. Behind another proxy, set it in .env.
+      CLIENT_IP_HEADER: ${CLIENT_IP_HEADER:-${OPENPROMO_DOMAIN:+x-real-ip}}
+    # On an update, running renders get a moment to finish; the rest resume after the restart.
+    stop_grace_period: 40s
     # Rendering video runs Chrome and ffmpeg; give the API room (and /dev/shm for Chrome).
     shm_size: "1gb"
     volumes:
@@ -113,6 +118,8 @@ services:
     depends_on: [app, web, api]
     environment:
       OPENPROMO_DOMAIN: ${OPENPROMO_DOMAIN:-}
+      # What the main domain opens: "dashboard", or "site" for OpenPromo's public site.
+      OPENPROMO_HOME: ${OPENPROMO_HOME:-dashboard}
     ports:
       - "80:80"
       - "443:443"

@@ -74,15 +74,15 @@ function IdeaCard({ idea, projectId }: { idea: Idea; projectId: string }) {
               <Archive className="size-4" aria-hidden />
             </Button>
           )}
-          <Button variant="ghost" size="sm" onClick={() => remove.mutate()} aria-label="Delete">
+          <Button variant="ghost" size="sm" loading={remove.isPending} onClick={() => confirm(`Delete the idea “${idea.title}”?`) && remove.mutate()} aria-label="Delete">
             <Trash2 className="size-4" aria-hidden />
           </Button>
         </div>
       </div>
       {make.isPending && <p className="px-4 pb-3 text-xs text-muted">Writing it… this takes 10–30 seconds.</p>}
-      {make.error && (
+      {(make.error ?? update.error ?? remove.error) && (
         <div className="px-4 pb-3">
-          <ErrorNote error={make.error} />
+          <ErrorNote error={make.error ?? update.error ?? remove.error} />
         </div>
       )}
     </Card>

@@ -10,7 +10,7 @@ import { FaqList } from '@/components/faq';
 import { JsonLd } from '@/components/json-ld';
 import { PriceTable } from '@/components/price-table';
 import { SectionHeader } from '@/components/section';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { LANDSCAPE_EXAMPLES, VIDEO_EXAMPLES } from '@/content/examples';
 import { selfHostDocker } from '@/content/snippets';
 import { aiLayers, pipeline, selfHostRequirements, videoCosts, videoFaqs, videoKinds, videoPage } from '@/content/video-generator';
@@ -186,7 +186,7 @@ export default function VideoGeneratorPage() {
             eyebrow="What it costs"
             id="costs-title"
             title="AI video generator cost per video"
-            lede="OpenPromo charges nothing. AI calls go to your own YepAPI key, at YepAPI’s prices at the time of writing. A 30-second reel with voice and music is usually $0.15 to $0.50."
+            lede="OpenPromo charges nothing. AI calls go to your own HybridAPI key, at HybridAPI’s prices at the time of writing. A 30-second reel with voice and music is usually $0.15 to $0.50."
           />
           <div className="mx-auto mt-12 max-w-3xl">
             <PriceTable caption="What video actions cost" rows={videoCosts} />
@@ -200,7 +200,7 @@ export default function VideoGeneratorPage() {
         </div>
       </section>
 
-      <YepapiOffer tone="peach" />
+      <HybridapiOffer tone="peach" />
 
       <Band tone="white" labelledBy="faq-title">
         <SectionHeader eyebrow="FAQ" id="faq-title" title="Open-source AI video generator FAQ" />

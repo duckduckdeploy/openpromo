@@ -55,6 +55,12 @@ export async function startWorker(log: FastifyBaseLogger) {
   await import("./maintenance");
 
   await ensureStarted();
+  // Before any job is taken: whatever still says "running" now belongs to the previous process.
+  const { resumeInterruptedRenders } = await import("./render");
+  await resumeInterruptedRenders(log);
+  const { failInterruptedReads } = await import("./brand");
+  await failInterruptedReads(log);
+
   const b = getBoss();
   for (const [name, entry] of Object.entries(handlers)) {
     if (!entry) continue;
@@ -70,8 +76,6 @@ export async function startWorker(log: FastifyBaseLogger) {
     });
   }
   await b.schedule("maintenance.cleanup", "*/15 * * * *");
-  const { resumeInterruptedRenders } = await import("./render");
-  await resumeInterruptedRenders(log);
   log.info("worker started");
 }
 

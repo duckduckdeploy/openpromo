@@ -1,17 +1,17 @@
 import { defaultFetch, transport, type FetchLike, type TransportConfig } from './core';
-import { YepApiError } from './errors';
+import { HybridApiError } from './errors';
 import { computeCost, estimateCost, pricing } from './pricing';
-import type { EndpointData, EndpointParams, YepEndpoint } from './types/index';
+import type { EndpointData, EndpointParams, HybridEndpoint } from './types/index';
 
-export const DEFAULT_BASE_URL = 'https://api.yepapi.com';
+export const DEFAULT_BASE_URL = 'https://api.hybridapi.com';
 
-export interface YepCallInfo {
-  endpoint: YepEndpoint;
+export interface HybridCallInfo {
+  endpoint: HybridEndpoint;
   ok: boolean;
   /** HTTP status; 0 when no response was received. */
   status: number;
   /**
-   * 0 for failed calls YepAPI never bills. When the outcome is unknown (client timeout, abort
+   * 0 for failed calls HybridAPI never bills. When the outcome is unknown (client timeout, abort
    * mid-request, 2xx with an unusable body) it is the documented maximum, with `costEstimated`.
    */
   costUsd: number;
@@ -23,10 +23,10 @@ export interface YepCallInfo {
   errorCode?: string;
 }
 
-export interface YepApiOptions {
-  /** `yep_sk_...` */
+export interface HybridApiOptions {
+  /** `ha_sk_...`, or `yep_sk_...` for keys made before 21 December 2026, when HybridAPI was called YepAPI. */
   apiKey: string;
-  /** Default `https://api.yepapi.com`. */
+  /** Default `https://api.hybridapi.com`. */
   baseUrl?: string;
   /** Default: the global `fetch`. */
   fetch?: FetchLike;
@@ -39,7 +39,7 @@ export interface YepApiOptions {
    */
   maxRetries?: number;
   /** Called once after every call, successful or not. Errors it throws are ignored. */
-  onCall?: (info: YepCallInfo) => void | Promise<void>;
+  onCall?: (info: HybridCallInfo) => void | Promise<void>;
   /** First backoff step. Default 500. */
   retryBaseDelayMs?: number;
   /** Cap for backoff. A longer `Retry-After` stops retrying and throws the 429. Default 30000. */
@@ -52,7 +52,7 @@ export interface CallOptions {
   maxRetries?: number;
 }
 
-export interface YepResult<T> {
+export interface HybridResult<T> {
   data: T;
   costUsd: number;
   /** True when `costUsd` was computed from the documented price rather than reported by the API. */
@@ -63,26 +63,26 @@ export interface YepResult<T> {
   requestId?: string;
 }
 
-type Method<E extends YepEndpoint> = (
+type Method<E extends HybridEndpoint> = (
   params: EndpointParams<E>,
   options?: CallOptions,
-) => Promise<YepResult<EndpointData<E>>>;
+) => Promise<HybridResult<EndpointData<E>>>;
 
-export interface YepApi {
+export interface HybridApi {
   /** Generic escape hatch: call any covered endpoint by path. */
-  call<E extends YepEndpoint>(
+  call<E extends HybridEndpoint>(
     endpoint: E,
     params: EndpointParams<E>,
     options?: CallOptions,
-  ): Promise<YepResult<EndpointData<E>>>;
+  ): Promise<HybridResult<EndpointData<E>>>;
   ai: {
     chat: Method<'/v1/ai/chat'>;
     /** Free. The docs call it keyless, but the live API rejects requests without the key. */
-    models: (options?: CallOptions) => Promise<YepResult<EndpointData<'/v1/ai/models'>>>;
+    models: (options?: CallOptions) => Promise<HybridResult<EndpointData<'/v1/ai/models'>>>;
   };
   account: {
     /** Free. Remaining prepaid balance for the key's account. */
-    balance: (options?: CallOptions) => Promise<YepResult<EndpointData<'/v1/account/balance'>>>;
+    balance: (options?: CallOptions) => Promise<HybridResult<EndpointData<'/v1/account/balance'>>>;
   };
   scrape: {
     page: Method<'/v1/scrape'>;
@@ -96,17 +96,17 @@ export interface YepApi {
     /** Starts an image, video, speech or music job. Free; the job is billed when it completes. */
     queue: Method<'/v1/media/queue'>;
     /** Free. Results are inline base64 and kept for one hour, so save them as soon as they arrive. */
-    status: (jobId: string, options?: CallOptions) => Promise<YepResult<EndpointData<'/v1/media/status'>>>;
+    status: (jobId: string, options?: CallOptions) => Promise<HybridResult<EndpointData<'/v1/media/status'>>>;
   };
 }
 
-export function createYepApi(options: YepApiOptions): YepApi {
+export function createHybridApi(options: HybridApiOptions): HybridApi {
   if (typeof options.apiKey !== 'string' || options.apiKey.trim() === '') {
-    throw new TypeError('createYepApi: apiKey is required');
+    throw new TypeError('createHybridApi: apiKey is required');
   }
   const fetchImpl: FetchLike | undefined = options.fetch ?? defaultFetch();
   if (fetchImpl === undefined) {
-    throw new TypeError('createYepApi: no global fetch available; pass options.fetch');
+    throw new TypeError('createHybridApi: no global fetch available; pass options.fetch');
   }
 
   const cfg: TransportConfig = {
@@ -120,7 +120,7 @@ export function createYepApi(options: YepApiOptions): YepApi {
   };
   const { onCall } = options;
 
-  const report = (info: YepCallInfo): void => {
+  const report = (info: HybridCallInfo): void => {
     if (onCall === undefined) return;
     try {
       void Promise.resolve(onCall(info)).catch(() => undefined);
@@ -129,11 +129,11 @@ export function createYepApi(options: YepApiOptions): YepApi {
     }
   };
 
-  async function call<E extends YepEndpoint>(
+  async function call<E extends HybridEndpoint>(
     endpoint: E,
     params: EndpointParams<E>,
     callOptions: CallOptions = {},
-  ): Promise<YepResult<EndpointData<E>>> {
+  ): Promise<HybridResult<EndpointData<E>>> {
     const started = Date.now();
     // GET endpoints take no body. The docs call /v1/ai/models keyless, but the live API requires the key.
     const isStatus = endpoint === '/v1/media/status';
@@ -175,7 +175,7 @@ export function createYepApi(options: YepApiOptions): YepApi {
         requestId: res.requestId,
       };
     } catch (error) {
-      const known = error instanceof YepApiError ? error : undefined;
+      const known = error instanceof HybridApiError ? error : undefined;
       // The request may have completed (and been billed) upstream: count the documented
       // maximum so usage logs and budgets do not undercount. Other failures are never billed.
       const maybeBilled =
@@ -201,7 +201,7 @@ export function createYepApi(options: YepApiOptions): YepApi {
   }
 
   const method =
-    <E extends YepEndpoint>(endpoint: E): Method<E> =>
+    <E extends HybridEndpoint>(endpoint: E): Method<E> =>
     (params, callOptions) =>
       call(endpoint, params, callOptions);
 

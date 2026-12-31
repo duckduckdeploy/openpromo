@@ -35,7 +35,7 @@ export const videoKinds = [
 export const pipeline = [
   { title: 'A storyboard, not a black box', body: 'Each video is a list of scenes: layout, on-screen text, picture, narration and duration. You can edit every field.' },
   { title: 'Checks before rendering', body: 'A missing hook or call to action, voiceover pace, reading time, hype words and figures not found on your website are flagged.' },
-  { title: 'Scenes as HTML and CSS', body: 'Ten scene layouts are rendered as web pages in headless Chrome, with your brand fonts and colors.' },
+  { title: 'Scenes as HTML and CSS', body: 'Eleven scene layouts are rendered as web pages in headless Chrome, with your brand fonts and colors.' },
   { title: 'Video with Hyperframes and FFmpeg', body: 'Hyperframes (Apache-2.0) turns the scenes into frames, and FFmpeg adds voice, music and captions and writes the MP4.' },
   { title: 'Files you keep', body: 'Each render gives an MP4, a poster thumbnail and an SRT caption file, saved in your library.' },
 ];
@@ -70,12 +70,12 @@ export const videoFaqs: Faq[] = [
   {
     question: 'Is it an open-source video generator without AI?',
     answer: [
-      'Partly. The layouts, text and rendering are plain templates that need no AI. AI writes the script and makes the voice and music, and optional pictures and clips, through your own YepAPI key.',
+      'Partly. The layouts, text and rendering are plain templates that need no AI. AI writes the script and makes the voice and music, and optional pictures and clips, through your own HybridAPI key.',
     ],
   },
   {
     question: 'Which AI models does it use?',
-    answer: ['Models for writing, voice, music, pictures and clips are called through YepAPI with your own key. Each call is logged with its price in Settings and usage.'],
+    answer: ['Models for writing, voice, music, pictures and clips are called through HybridAPI with your own key. Each call is logged with its price in Settings and usage.'],
   },
   {
     question: 'How long does a render take?',

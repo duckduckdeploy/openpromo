@@ -17,7 +17,7 @@ defineJob("render.run", env.RENDER_CONCURRENCY * 4, async ({ renderId }, log) =>
  * Renders that were running when the worker stopped (a deploy or a restart) are queued again
  * when it starts. There is one worker per install, so a "running" render at start-up is one
  * nobody is working on. Nothing is paid twice: finished pictures and clips are reused, and media
- * jobs still open at YepAPI are picked up where they were.
+ * jobs still open at HybridAPI are picked up where they were.
  */
 export async function resumeInterruptedRenders(log: FastifyBaseLogger): Promise<void> {
   const rows = await dataDb.update(schema.renders).set({ status: "queued", progress: 0 }).where(eq(schema.renders.status, "running")).returning({ id: schema.renders.id });

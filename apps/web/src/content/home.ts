@@ -51,12 +51,12 @@ export const control: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: ShieldCheck,
     title: 'No surprise bills',
-    body: 'AI calls go to your own YepAPI key. Every call is logged with its price, and a monthly limit refuses any call that would cross it.',
+    body: 'AI calls go to your own HybridAPI key. Every call is logged with its price, and a monthly limit refuses any call that would cross it.',
   },
   {
     icon: Bot,
     title: 'Real text, real claims',
-    body: 'Text is always real text in your fonts, never drawn by an AI model. Figures that are not on your website are flagged before you render.',
+    body: 'Titles and captions are real text in your fonts, not drawn by an AI model (only the poster templates draw their own lettering). Figures that are not on your website are flagged before you render.',
   },
 ];
 
@@ -76,13 +76,13 @@ export const homeFaqs: Faq[] = [
   {
     question: 'Is it one of the free AI tools for marketing?',
     answer: [
-      'The software is free: open source under the MIT license, and free to self-host. The hosted app costs nothing today. AI work runs on your own YepAPI key, so you pay YepAPI only for what you use. See [pricing](/pricing).',
+      'The software is free: open source under the MIT license, and free to self-host. The hosted app costs nothing today. AI work runs on your own HybridAPI key, so you pay HybridAPI only for what you use. See [pricing](/pricing).',
     ],
   },
   {
     question: 'What does the AI do, and what does it not do?',
     answer: [
-      'AI reads your website, writes ideas, captions and scripts, and can make backdrop pictures, B-roll clips, voiceovers and music. It never draws your text: headlines and captions are real text set in your brand fonts by templates.',
+      'AI reads your website, writes ideas, captions and scripts, and can make backdrop pictures, B-roll clips, voiceovers and music. Headlines and captions are real text set in your brand fonts by templates. Only the designed-poster templates let the model draw lettering.',
     ],
   },
   {

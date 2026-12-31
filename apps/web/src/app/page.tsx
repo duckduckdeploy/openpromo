@@ -11,7 +11,7 @@ import { FaqList } from '@/components/faq';
 import { FeatureGrid } from '@/components/feature-grid';
 import { JsonLd } from '@/components/json-ld';
 import { SectionHeader } from '@/components/section';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { BANNER_EXAMPLES, getExample, HERO_EXAMPLES, HOME_EXAMPLES } from '@/content/examples';
 import { control, homeFaqs, howSteps, ledger, makes, selfHostPoints } from '@/content/home';
 import { selfHostDocker } from '@/content/snippets';
@@ -162,7 +162,7 @@ export default function HomePage() {
           eyebrow="What it makes"
           id="makes-title"
           title="Images, carousels, reels and videos"
-          lede="Ten scene layouts in clean, bold and photo looks. A fit pass shrinks text until nothing overflows, and low-contrast color pairs are fixed for you."
+          lede="Eleven scene layouts in clean, bold and photo looks. A fit pass shrinks text until nothing overflows, and low-contrast color pairs are fixed for you."
         />
         <ul className="mx-auto mt-14 grid max-w-5xl grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3">
           {makes.map((item) => (
@@ -275,7 +275,7 @@ export default function HomePage() {
         </div>
       </Band>
 
-      <YepapiOffer />
+      <HybridapiOffer />
 
       {/* FAQ */}
       <Band tone="night" labelledBy="faq-title">

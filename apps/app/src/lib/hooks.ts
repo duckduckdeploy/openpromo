@@ -100,6 +100,8 @@ export type Creation = {
   title: string;
   format: MediaFormat;
   spec: CreationSpec;
+  /** Goes up with every change; sent back with an edit so an older copy cannot overwrite a newer one. */
+  revision: number;
   checks: Check[];
   caption: string;
   status: CreationStatus;
@@ -132,7 +134,7 @@ export const useProject = (projectId: string) =>
   });
 
 export const useAssets = (projectId: string, role?: string) =>
-  useQuery({ queryKey: ["assets", projectId, role ?? "all"], queryFn: () => api<Asset[]>(`/projects/${projectId}/assets`, { query: { role } }) });
+  useQuery({ queryKey: ["assets", projectId, role ?? "all"], queryFn: () => api<Asset[]>(`/projects/${projectId}/assets`, { query: { role, limit: 500 } }) });
 
 export const useBrandPages = (projectId: string) =>
   useQuery({ queryKey: ["pages", projectId], queryFn: () => api<BrandPage[]>(`/projects/${projectId}/pages`) });

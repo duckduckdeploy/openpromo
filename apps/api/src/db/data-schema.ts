@@ -5,8 +5,8 @@
  * cache rows here too. Files themselves live on disk under MEDIA_DIR (lib/media-store.ts); rows
  * hold their paths.
  */
-import { relations } from "drizzle-orm";
-import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { relations, sql } from "drizzle-orm";
+import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat } from "@openpromo/shared";
 import { createdAt, updatedAt } from "./columns";
@@ -169,6 +169,9 @@ export const creations = pgTable(
     // The source of truth: scenes or slides with text, layout, assets, timing and audio. Renders
     // are made from it; editing a scene and rendering again never re-runs the rest.
     spec: jsonb("spec").$type<CreationSpec>().notNull(),
+    // Goes up with every change to the spec, title or caption (people, chat and renders all make
+    // them), so an edit made from an older copy is refused instead of undoing the others.
+    revision: integer("revision").notNull().default(1),
     // The last run of the checks (contrast, overflow, reading time, grounding).
     checks: jsonb("checks").$type<Array<{ id: string; level: "error" | "warning"; message: string; target?: string }>>().notNull().default([]),
     caption: text("caption").notNull().default(""),
@@ -180,12 +183,12 @@ export const creations = pgTable(
   (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt)],
 );
 
-// ── AI media jobs at YepAPI (images, clips, voice, music) ─────────────────
+// ── AI media jobs at HybridAPI (images, clips, voice, music) ─────────────────
 
 export type MediaJobStatus = "queued" | "running" | "done" | "failed";
 
 /**
- * One YepAPI media generation. Kept so a restart can pick up a job that YepAPI is still working
+ * One HybridAPI media generation. Kept so a restart can pick up a job that HybridAPI is still working
  * on, rather than paying for it twice.
  */
 export const mediaJobs = pgTable(
@@ -248,7 +251,12 @@ export const renders = pgTable(
     finishedAt: timestamp("finished_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("renders_creation_idx").on(t.creationId, t.createdAt), index("renders_status_idx").on(t.status)],
+  (t) => [
+    index("renders_creation_idx").on(t.creationId, t.createdAt),
+    index("renders_status_idx").on(t.status),
+    // One active render per creation, whatever arrives at the same moment.
+    uniqueIndex("renders_active_idx").on(t.creationId).where(sql`${t.status} in ('queued', 'running')`),
+  ],
 );
 
 export const projectsRelations = relations(projects, ({ many }) => ({

@@ -20,6 +20,6 @@ description: Make on-brand images and carousels for Instagram, LinkedIn, Faceboo
    - errors (a layout with no picture, no headline) must be fixed;
    - warnings about figures not on the website mean: confirm they are true or remove them;
    - generic words (seamless, revolutionize…) should be replaced with what the product actually does.
-4. **Edit.** Change text, layout (hero, statement, stat, list, quote, screenshot, product, split, offer, cta) or pictures with `update_creation`, sending the whole spec back.
+4. **Edit.** Change text, layout (hero, statement, stat, list, quote, screenshot, product, split, offer, cta, full) or pictures with `update_creation`, sending the whole spec back with the `revision` you read.
 5. **Render.** With the owner's yes on the price, `render_creation`; for other sizes, render again with `format`. Poll `get_render`.
 6. **Hand over.** The post caption from `get_creation`, and the file ids from the render.

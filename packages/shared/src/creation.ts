@@ -11,6 +11,11 @@ import { z } from "zod";
 export const CAMERA_MOVES = ["none", "push-in", "pull-out", "pan-left", "pan-right", "pan-up", "pan-down"] as const;
 export type CameraMove = (typeof CAMERA_MOVES)[number];
 
+/** Scene and cast ids end up in file names and element ids, so they are plain words. */
+const partId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "use letters, digits, - and _ (up to 40)");
+/** Colours are written into the page's stylesheet: six-digit hex only. */
+const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'use a hex colour like "#1d4ed8"');
+
 /** How a picture or clip is (or was) made. */
 const generateSpec = z.object({
       kind: z.enum(["image", "video"]),
@@ -26,6 +31,8 @@ const generateSpec = z.object({
       referenceAssetIds: z.array(z.string()).max(3).default([]),
       /** Picture only: the model may draw lettering (designed posters); the words are checked afterwards. */
       allowText: z.boolean().default(false),
+      /** Goes up to ask for a different result from the same words; the same take is reused, not paid for again. */
+      take: z.number().int().min(0).max(10_000).default(0),
 });
 export type GenerateSpec = z.infer<typeof generateSpec>;
 
@@ -76,7 +83,7 @@ export const SCENE_LAYOUTS = [
 export type SceneLayout = (typeof SCENE_LAYOUTS)[number];
 
 export const scene = z.object({
-  id: z.string().max(40),
+  id: partId,
   layout: z.enum(SCENE_LAYOUTS),
   text: sceneText,
   /** The main picture (product, screenshot, photo). */
@@ -117,13 +124,13 @@ export const captionStyle = z.object({
   /** Lower sits just above the platform buttons and text on 9:16; upper sits below the top bar. */
   position: z.enum(["lower", "upper"]).default("lower"),
   /** Highlight colour; each preset has its own default. */
-  accent: z.string().regex(/^#[0-9a-f]{6}$/i).nullable().default(null),
+  accent: hexColor.nullable().default(null),
 });
 export type CaptionStyle = z.infer<typeof captionStyle>;
 
 /** A character or person who appears in several scenes. The sheet is drawn once and reused as a reference. */
 export const castMember = z.object({
-  id: z.string().max(40),
+  id: partId,
   name: z.string().max(80),
   /** How they look, in enough detail to draw them the same way every time. */
   description: z.string().max(1000),
@@ -139,7 +146,7 @@ export const creationSpec = z.object({
   /** Visual style the scenes are drawn in (templates in @openpromo/render). */
   style: z.string().max(40).default("clean"),
   /** Optional colour overrides on top of the brand's. */
-  colors: z.record(z.string(), z.string()).default({}),
+  colors: z.object({ bg: hexColor.optional(), text: hexColor.optional(), primary: hexColor.optional(), onPrimary: hexColor.optional(), accent: hexColor.optional() }).default({}),
   scenes: z.array(scene).min(1).max(40),
   audio: z
     .object({
@@ -171,5 +178,7 @@ export const creationSpec = z.object({
   posterSceneId: z.string().nullable().default(null),
 });
 export type CreationSpec = z.infer<typeof creationSpec>;
+/** A creation's own colours, on top of the brand's. */
+export type ColorOverrides = CreationSpec["colors"];
 
 export const totalDurationMs = (spec: Pick<CreationSpec, "scenes">) => spec.scenes.reduce((sum, s) => sum + s.durationMs, 0);

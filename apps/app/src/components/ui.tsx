@@ -107,7 +107,7 @@ export function Badge({ tone = "neutral", children }: { tone?: "neutral" | "pos"
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-none uppercase tracking-wide",
+        "inline-flex items-center whitespace-nowrap rounded-sm border px-1.5 py-0.5 font-mono text-[11px] leading-none uppercase tracking-wide",
         tone === "neutral" && "border-line text-muted",
         tone === "pos" && "border-pos/40 text-pos",
         tone === "neg" && "border-neg/40 text-neg",

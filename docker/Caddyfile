@@ -12,18 +12,36 @@
 	}
 }
 
+# The visitor's address for rate limits. Set here, so a header of the same name from outside is dropped.
+(proxy) {
+	reverse_proxy {args[0]} {
+		header_up X-Real-IP {remote_host}
+	}
+}
+
+# What the main domain opens (OPENPROMO_HOME). "dashboard" sends the front page to the app and keeps
+# the docs and the rest of the site reachable, but out of search engines: it is OpenPromo's own site.
+(home-dashboard) {
+	redir / https://app.{$OPENPROMO_DOMAIN}/ 302
+	header X-Robots-Tag "noindex"
+	import proxy web:3101
+}
+(home-site) {
+	import proxy web:3101
+}
+
 {$OPENPROMO_DOMAIN} {
 	import common
-	reverse_proxy web:3101
+	import home-{$OPENPROMO_HOME:dashboard}
 }
 
 app.{$OPENPROMO_DOMAIN} {
 	import common
 	header X-Frame-Options "DENY"
-	reverse_proxy app:3200
+	import proxy app:3200
 }
 
 api.{$OPENPROMO_DOMAIN} {
 	import common
-	reverse_proxy api:4100
+	import proxy api:4100
 }

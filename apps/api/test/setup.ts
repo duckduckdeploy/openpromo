@@ -1,6 +1,6 @@
 /**
  * Runs before every integration test file, in that file's module context:
- *  - a fake YepAPI on a random port (src/testing/fake-yepapi.ts)
+ *  - a fake HybridAPI on a random port (src/testing/fake-hybridapi.ts)
  *  - the environment the API validates at import time
  *  - `../src/db` replaced by two in-memory Postgres databases (PGlite), core and project data,
  *    each with its real migrations applied
@@ -12,10 +12,10 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, vi } from "vitest";
-import { startFakeYepApi } from "../src/testing/fake-yepapi";
+import { startFakeHybridApi } from "../src/testing/fake-hybridapi";
 import { harness } from "./harness";
 
-const fake = await startFakeYepApi();
+const fake = await startFakeHybridApi();
 harness.fake = fake;
 const mediaDir = await mkdtemp(path.join(tmpdir(), "openpromo-media-"));
 
@@ -24,7 +24,7 @@ Object.assign(process.env, {
   DATABASE_URL: "postgres://unused-in-tests",
   AUTH_SECRET: "test-secret-that-is-long-enough-for-better-auth",
   ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
-  YEPAPI_BASE_URL: fake.url,
+  HYBRIDAPI_BASE_URL: fake.url,
   APP_URL: "http://localhost:3200",
   API_URL: "http://localhost:4100",
   WEB_URL: "http://localhost:3101",

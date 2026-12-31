@@ -43,15 +43,48 @@ const NUMBER_WORDS: Record<string, number> = {
   fifteen: 15, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, hundred: 100,
 };
 
-const normaliseFigure = (s: string) => s.toLowerCase().replace(/[\s,]/g, "");
+/** "$1,200.00." and "$1200" are the same figure, and so are "24 hour" and "24 hours". */
+const normaliseFigure = (s: string) =>
+  s
+    .toLowerCase()
+    .replace(/[\s,]/g, "")
+    .replace(/\.+$/, "")
+    .replace(/\.0+(?=\D|$)/, "")
+    .replace(/(hour|day|minute|min|year|customer|user|star)s$/, "$1");
 
-export function checkCreation(input: { type: CreationType; spec: CreationSpec; brand: BrandProfile; pages?: string[] }): Check[] {
+/** Whole figures only: "$9" is not backed by a page that says "$99". */
+const figuresIn = (text: string) => (text.match(FIGURE) ?? []).map((raw) => ({ raw: raw.trim(), figure: normaliseFigure(raw) }));
+
+/** The lettering a designed poster asks the model to draw. It is in the prompt, not in the scene's text. */
+const drawnText = (scene: Scene) =>
+  [scene.media, scene.background]
+    .map((ref) => ref?.generate ?? ref?.made)
+    .filter((recipe) => recipe?.allowText)
+    .map((recipe) => recipe!.prompt)
+    .join(" ");
+
+export function checkCreation(input: { type: CreationType; spec: CreationSpec; brand: BrandProfile; pages?: string[]; /** The post caption. */ caption?: string }): Check[] {
   const { spec, brand } = input;
   const checks: Check[] = [];
   const isVideo = CREATION_TYPES[input.type].video;
   const pointIds = new Set(brand.positioning.points.map((p) => p.id));
-  const source = groundingText(brand, input.pages).replace(/[\s,]/g, "");
+  const source = new Set(figuresIn(groundingText(brand, input.pages)).map((f) => f.figure));
   const avoid = [...GENERIC_PHRASES, ...brand.voice.avoid.map((w) => w.toLowerCase())];
+
+  /** Generic wording and figures the site does not back, in anything a viewer reads or hears. */
+  const checkClaims = (label: string, words: string, target?: string) => {
+    for (const phrase of avoid) {
+      if (phrase && new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(words)) {
+        checks.push({ id: "generic-phrase", level: "warning", message: `${label} says “${phrase}”, which reads as generic or off-brand. Say what it actually does.`, target });
+      }
+    }
+    // A figure should come from the site; invented numbers are the riskiest claims.
+    for (const { raw, figure } of figuresIn(words)) {
+      if (!source.has(figure)) {
+        checks.push({ id: "figure-unverified", level: "warning", message: `${label} says “${raw}”, which is not on the website. Check it is true.`, target });
+      }
+    }
+  };
 
   spec.scenes.forEach((scene, i) => {
     const target = scene.id;
@@ -68,20 +101,12 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
       checks.push({ id: "list-short", level: "warning", message: `${label} is a list with fewer than two points.`, target });
     }
 
-    for (const phrase of avoid) {
-      if (phrase && new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(`${visible} ${scene.narration} ${scene.dialogue}`)) {
-        checks.push({ id: "generic-phrase", level: "warning", message: `${label} says “${phrase}”, which reads as generic or off-brand. Say what it actually does.`, target });
-      }
-    }
+    checkClaims(label, `${visible} ${scene.narration} ${scene.dialogue} ${drawnText(scene)}`, target);
 
-    for (const id of scene.pointIds) {
-      if (!pointIds.has(id)) checks.push({ id: "point-unknown", level: "error", message: `${label} refers to a selling point that is not in the brand profile.`, target });
-    }
-    // A figure on screen should come from the site; invented numbers are the riskiest claims.
-    for (const figure of `${visible} ${scene.narration} ${scene.dialogue}`.match(FIGURE) ?? []) {
-      if (!source.includes(normaliseFigure(figure))) {
-        checks.push({ id: "figure-unverified", level: "warning", message: `${label} says “${figure.trim()}”, which is not on the website. Check it is true.`, target });
-      }
+    // Not an error: a point can be deleted from the brand after a creation used it, and nothing in
+    // the editor could then put that right.
+    if (scene.pointIds.some((id) => !pointIds.has(id))) {
+      checks.push({ id: "point-unknown", level: "warning", message: `${label} was written from a selling point that is no longer in the brand profile. Check it still holds.`, target });
     }
 
     if (isVideo) {
@@ -96,6 +121,8 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
       }
     }
   });
+
+  if (input.caption?.trim()) checkClaims("The post caption", input.caption);
 
   if (isVideo) {
     const first = spec.scenes[0];

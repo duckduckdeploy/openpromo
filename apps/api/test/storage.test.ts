@@ -55,7 +55,7 @@ describe("object storage and CDN", () => {
   it("uploads files on save, sends viewers to the CDN, streams downloads and refills a lost local copy", async () => {
     const { api, project } = await readyUser();
     const bytes = Buffer.from("RIFF fake video bytes");
-    const asset = await saveAsset({ projectId: project.id, source: "upload", role: "broll", name: "Clip", bytes, mime: "video/webm" });
+    const asset = await saveAsset({ projectId: project.id, source: "render", role: "broll", name: "Clip", bytes, mime: "video/webm" });
     expect(s3.objects.get(asset.path)?.body.equals(bytes)).toBe(true);
     expect(s3.objects.get(asset.path)?.type).toBe("video/webm");
 

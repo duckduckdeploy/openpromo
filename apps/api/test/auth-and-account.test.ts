@@ -1,8 +1,8 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { db, schema } from "../src/db";
-import { getYep } from "../src/lib/yep";
-import { client, getApp, signUp, YEP_KEY } from "./client";
+import { getHybridApi } from "../src/lib/hybridapi";
+import { client, getApp, signUp, HYBRID_KEY } from "./client";
 import { harness } from "./harness";
 
 describe("sessions", () => {
@@ -33,43 +33,43 @@ describe("sessions", () => {
   });
 });
 
-describe("YepAPI key", () => {
+describe("HybridAPI key", () => {
   it("verifies the key without spending, stores it encrypted and never returns it", async () => {
     const { api, userId } = await signUp();
     const before = harness.fake.requests.length;
-    const settings = await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
-    expect(settings).toMatchObject({ hasYepapiKey: true, yepapiKeyHint: "yep_sk_…6789" });
+    const settings = await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
+    expect(settings).toMatchObject({ hasYepapiKey: true, yepapiKeyHint: "ha_sk_…6789" });
     // The check lists the chat models: free, and only a valid key gets an answer.
     expect(harness.fake.requests.slice(before)).toEqual([{ path: "/v1/ai/models", body: null }]);
 
     const [row] = await db.select().from(schema.userSettings).where(eq(schema.userSettings.userId, userId));
     expect(row?.yepapiKeyEnc).toBeTruthy();
-    expect(row?.yepapiKeyEnc).not.toContain(YEP_KEY);
-    expect(JSON.stringify(await api.ok("GET", "/me"))).not.toContain(YEP_KEY);
+    expect(row?.yepapiKeyEnc).not.toContain(HYBRID_KEY);
+    expect(JSON.stringify(await api.ok("GET", "/me"))).not.toContain(HYBRID_KEY);
 
-    const removed = await api.ok("DELETE", "/settings/yepapi-key");
+    const removed = await api.ok("DELETE", "/settings/hybridapi-key");
     expect(removed.hasYepapiKey).toBe(false);
   });
 
-  it("rejects a key YepAPI does not accept", async () => {
+  it("rejects a key HybridAPI does not accept", async () => {
     const { api } = await signUp();
-    const res = await api.put("/settings/yepapi-key", { apiKey: "not_a_valid_key" });
+    const res = await api.put("/settings/hybridapi-key", { apiKey: "not_a_valid_key" });
     expect(res.status).toBe(400);
     expect(res.body.error?.message).toMatch(/rejected this key/);
   });
 
-  it("tells a frozen account and a YepAPI outage apart from a bad key, and keeps nothing", async () => {
+  it("tells a frozen account and a HybridAPI outage apart from a bad key, and keeps nothing", async () => {
     const { api, userId } = await signUp();
     harness.fake.failures.set("/v1/ai/models", [{ status: 403, code: "ACCOUNT_FROZEN" }]);
-    const frozen = await api.put("/settings/yepapi-key", { apiKey: YEP_KEY });
+    const frozen = await api.put("/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     expect(frozen.body.error?.message).toMatch(/frozen/);
 
-    // A server error is retried once; two in a row are reported as YepAPI's problem, with the status.
+    // A server error is retried once; two in a row are reported as HybridAPI's problem, with the status.
     harness.fake.failures.set("/v1/ai/models", [
       { status: 502, code: "UPSTREAM_ERROR" },
       { status: 502, code: "UPSTREAM_ERROR" },
     ]);
-    const outage = await api.put("/settings/yepapi-key", { apiKey: YEP_KEY });
+    const outage = await api.put("/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     expect(outage.status).toBe(400);
     expect(outage.body.error?.message).toMatch(/answered with an error \(502\).*Try again/);
     harness.fake.failures.delete("/v1/ai/models");
@@ -78,13 +78,13 @@ describe("YepAPI key", () => {
 
     // One failure, then success: the retry saves the key.
     harness.fake.failures.set("/v1/ai/models", [{ status: 503, code: "INTERNAL_ERROR" }]);
-    expect((await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY })).hasYepapiKey).toBe(true);
+    expect((await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY })).hasYepapiKey).toBe(true);
     harness.fake.failures.delete("/v1/ai/models");
   });
 
-  it("reports the balance as unknown, not as an error, when YepAPI has no balance endpoint", async () => {
+  it("reports the balance as unknown, not as an error, when HybridAPI has no balance endpoint", async () => {
     const { api } = await signUp();
-    await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
+    await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     expect(await api.ok("GET", "/balance")).toMatchObject({ balanceUsd: 5, available: true });
     harness.fake.failures.set("/v1/account/balance", [{ status: 404, code: "NOT_FOUND" }]);
     expect(await api.ok("GET", "/balance")).toMatchObject({ balanceUsd: null, balanceCents: null, available: false, month: { calls: 0 } });
@@ -100,10 +100,10 @@ describe("YepAPI key", () => {
 
   it("reports the live balance with this month's paid calls and spend", async () => {
     const { api, userId } = await signUp();
-    await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
+    await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     await api.ok("PUT", "/settings/budget", { monthlyBudgetUsd: 20 });
     expect(await api.ok("GET", "/balance")).toMatchObject({ balanceUsd: 5, balanceCents: 500, autoTopup: false, available: true, month: { calls: 0, spentUsd: 0, budgetUsd: 20 } });
-    await (await getYep({ userId, feature: "test" })).scrape.page({ url: "https://example.com" });
+    await (await getHybridApi({ userId, feature: "test" })).scrape.page({ url: "https://example.com" });
     // usage_log rows are written just after the call returns.
     let after = await api.ok<{ month: { calls: number; spentUsd: number } }>("GET", "/balance");
     for (let i = 0; i < 50 && after.month.calls === 0; i++) {
@@ -135,7 +135,7 @@ describe("OpenPromo API keys", () => {
     expect((await byKey.post("/api-keys", { name: "nested" })).status).toBe(403);
     // Nor raise the spending limit, or swap the data key.
     expect((await byKey.put("/settings/budget", { monthlyBudgetUsd: null })).status).toBe(403);
-    expect((await byKey.put("/settings/yepapi-key", { apiKey: "yep_sk_attacker_key" })).status).toBe(403);
+    expect((await byKey.put("/settings/hybridapi-key", { apiKey: "yep_sk_attacker_key" })).status).toBe(403);
     // An Authorization header that is not a known token is refused, not ignored.
     expect((await client({ apiKey: "not-a-token" }).get("/me")).status).toBe(401);
 

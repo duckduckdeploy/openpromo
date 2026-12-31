@@ -20,7 +20,7 @@ const auth = `curl ${API}/me \\
 const envelope = `// Success
 { "ok": true, "data": { ... } }
 
-// Success of a paid call: what it cost on your YepAPI key
+// Success of a paid call: what it cost on your HybridAPI key
 { "ok": true, "data": { ... }, "costUsd": 0.04 }
 
 // Error
@@ -71,7 +71,7 @@ export default function RestApiPage() {
       </p>
       <CodeBlock label="Terminal" code={auth} />
       <p>
-        A few account settings can only be changed from the dashboard while signed in: your YepAPI key, the spending limit and
+        A few account settings can only be changed from the dashboard while signed in: your HybridAPI key, the spending limit and
         creating or deleting API keys. With an API key, those routes answer <code>403 forbidden</code>.
       </p>
 
@@ -91,8 +91,8 @@ export default function RestApiPage() {
         head={['Route', 'What it does']}
         mono={[0]}
         rows={[
-          ['GET /api/me', 'You, whether a YepAPI key is connected, your spending limit, and this install’s MCP and docs addresses.'],
-          ['GET /api/balance', 'Your remaining YepAPI balance, with this month’s spend, paid calls and limit. Free.'],
+          ['GET /api/me', 'You, whether a HybridAPI key is connected, your spending limit, and this install’s MCP and docs addresses.'],
+          ['GET /api/balance', 'Your remaining HybridAPI balance, with this month’s spend, paid calls and limit. Free.'],
           ['GET /api/usage', 'This month’s spend: total, by feature, by day, and the 50 latest calls.'],
           ['GET /api/api-keys', 'Your API keys: name, prefix, last used. Never the key itself.'],
           [
@@ -103,16 +103,22 @@ export default function RestApiPage() {
           ],
           ['DELETE /api/api-keys/:id', 'Revoke a key. Dashboard only.'],
           [
-            'PUT /api/settings/yepapi-key',
+            'PUT /api/settings/hybridapi-key',
             <span key="y">
-              Save your YepAPI key after checking it. Body: {code('{ "apiKey": string }')}. Dashboard only.
+              Save your HybridAPI key after checking it. Body: {code('{ "apiKey": string }')}. Dashboard only.
             </span>,
           ],
-          ['DELETE /api/settings/yepapi-key', 'Remove your YepAPI key. Dashboard only.'],
+          ['DELETE /api/settings/hybridapi-key', 'Remove your HybridAPI key. Dashboard only.'],
           [
             'PUT /api/settings/budget',
             <span key="b">
               Set the monthly limit in dollars, or remove it. Body: {code('{ "monthlyBudgetUsd": number | null }')}. Dashboard only.
+            </span>,
+          ],
+          [
+            'POST /api/account/delete',
+            <span key="da">
+              Delete the account with every project, file and key. Body: {code('{ "password": string }')}. Dashboard only.
             </span>,
           ],
         ]}
@@ -128,7 +134,7 @@ export default function RestApiPage() {
           [
             'POST /api/projects',
             <span key="p">
-              Add a website and start reading it. Body: {code('{ "url": string, "name"?: string }')}. Needs a YepAPI key. Answers{' '}
+              Add a website and start reading it. Body: {code('{ "url": string, "name"?: string }')}. Needs a HybridAPI key. Answers{' '}
               <code>201</code> with <code>brandStatus: &quot;ingesting&quot;</code>. Costs about $0.05 – $0.15.
             </span>,
           ],
@@ -183,7 +189,7 @@ export default function RestApiPage() {
             'GET /api/assets/:id/file',
             <span key="f">
               The file itself. Supports <code>Range</code> requests for video seeking; add <code>?download=1</code> to download
-              it with a file name.
+              it with a file name. The links agents get over MCP open one file each, without a key, for 24 hours.
             </span>,
           ],
           [
@@ -233,13 +239,14 @@ export default function RestApiPage() {
         head={['Route', 'What it does']}
         mono={[0]}
         rows={[
+          ['GET /api/templates', 'The template gallery: groups, recipes and every template with its sizes, typical price and previews. Free, no key needed.'],
           ['GET /api/projects/:id/creations', <span key="l">Creations with their latest render. Query: <code>type</code>.</span>],
           [
             'POST /api/projects/:id/creations',
             <span key="c">
               Write a creation from an idea or a brief. Body:{' '}
-              {code('{ "type", "format"?, "ideaId"?, "brief"?, "voice"?: boolean, "allowGenerated"?: boolean }')}. Give{' '}
-              <code>ideaId</code> or <code>brief</code>. <code>voice</code> and <code>allowGenerated</code> default to true.
+              {code('{ "type", "format"?, "ideaId"?, "brief"?, "templateId"?, "voice"?: boolean, "allowGenerated"?: boolean }')}. Give{' '}
+              <code>ideaId</code>, <code>brief</code> or <code>templateId</code>; a template must match the <code>type</code>. <code>voice</code> and <code>allowGenerated</code> default to true.
               Takes 10 to 30 seconds; answers <code>201</code> with the scenes, checks and <code>costUsd</code>.
             </span>,
           ],
@@ -247,8 +254,17 @@ export default function RestApiPage() {
           [
             'PUT /api/creations/:id',
             <span key="u">
-              Save edits. Body: {code('{ "spec"?, "title"?, "caption"?, "format"? }')}; send the whole spec as read. Checks run
-              again. <code>409</code> while it is rendering.
+              Save edits. Body: {code('{ "spec"?, "title"?, "caption"?, "format"?, "revision"? }')}; send the whole spec as read. Checks run
+              again. <code>409</code> while it is rendering. Send the <code>revision</code> you read, and an edit made from an
+              old copy is refused with <code>409 out_of_date</code> instead of undoing someone else&apos;s.
+            </span>,
+          ],
+          [
+            'POST /api/creations/:id/chat',
+            <span key="ch">
+              Change it in plain words. Body: {code('{ "message": string, "history"?: [{ "role": "user" | "assistant", "text" }] }')}.
+              Answers with the reply, the changes, the likely price of the next render, the creation and <code>costUsd</code>.
+              About $0.01. <code>409</code> while it is rendering.
             </span>,
           ],
           ['DELETE /api/creations/:id', 'Delete the creation.'],
@@ -265,6 +281,10 @@ export default function RestApiPage() {
               while checks have errors or another render is running. Spends only on AI pieces that are not cached yet.
             </span>,
           ],
+          [
+            'GET /api/creations/:id/production',
+            'Every picture, clip, voice line and music track made for the creation, with its status and cost. Poll it during a render. Free.',
+          ],
           ['GET /api/renders/:id', 'Status and progress; when done, the output, poster and caption file asset ids.'],
         ]}
       />
@@ -279,7 +299,7 @@ export default function RestApiPage() {
 
       <Callout tone="cost" title="Spending through the API">
         <p>
-          API calls spend from the same YepAPI key and count toward the same monthly limit as the dashboard. A paid call that
+          API calls spend from the same HybridAPI key and count toward the same monthly limit as the dashboard. A paid call that
           would cross the limit answers <code>402 budget_reached</code> and spends nothing.
         </p>
       </Callout>

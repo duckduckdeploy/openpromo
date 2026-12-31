@@ -1,5 +1,5 @@
 import { estimateMediaUsd } from './media-models';
-import type { EndpointData, EndpointParams, YepEndpoint } from './types/index';
+import type { EndpointData, EndpointParams, HybridEndpoint } from './types/index';
 
 export type PriceRule =
   | { kind: 'free' }
@@ -15,8 +15,8 @@ export type PriceRule =
 
 const flat = (usd: number): PriceRule => ({ kind: 'flat', usd });
 
-/** Documented USD prices, from the YepAPI billing catalog and endpoint pages. */
-export const pricing: Readonly<Record<YepEndpoint, PriceRule>> = {
+/** Documented USD prices, from the HybridAPI billing catalog and endpoint pages. */
+export const pricing: Readonly<Record<HybridEndpoint, PriceRule>> = {
   '/v1/ai/chat': { kind: 'tokens', minUsd: 0.01 },
   '/v1/ai/models': { kind: 'free' },
   '/v1/account/balance': { kind: 'free' },
@@ -68,9 +68,9 @@ function describe(rule: PriceRule): string {
  * USD price range of a call, before it is made. Failed calls are never billed, so this is the
  * price of a successful call. For a media submit it is the estimated price of the job.
  */
-export function estimateCost<E extends YepEndpoint>(endpoint: E, params?: EndpointParams<E>): CostEstimate {
+export function estimateCost<E extends HybridEndpoint>(endpoint: E, params?: EndpointParams<E>): CostEstimate {
   const rule = pricing[endpoint];
-  if (rule === undefined) throw new RangeError(`Unknown YepAPI endpoint: ${String(endpoint)}`);
+  if (rule === undefined) throw new RangeError(`Unknown HybridAPI endpoint: ${String(endpoint)}`);
   const formula = describe(rule);
   const range = (min: number, max: number | null): CostEstimate => ({ min, max, exact: min === max, formula });
   switch (rule.kind) {
@@ -96,10 +96,10 @@ export interface CallCost {
 }
 
 /**
- * USD cost of a successful call. YepAPI reports a cost on chat (`data.costUsd`) and on completed
+ * USD cost of a successful call. HybridAPI reports a cost on chat (`data.costUsd`) and on completed
  * media jobs (the status's `costUsd`); everything else is the documented price.
  */
-export function computeCost<E extends YepEndpoint>(
+export function computeCost<E extends HybridEndpoint>(
   endpoint: E,
   _params: EndpointParams<E> | undefined,
   data: EndpointData<E> | unknown,
@@ -113,7 +113,7 @@ export function computeCost<E extends YepEndpoint>(
       return { costUsd: rule.usd, costEstimated: true };
     case 'tokens': {
       const reported = finite(d.costUsd);
-      // YepAPI bills at least `minUsd` per request; a lower reported figure is the raw token cost.
+      // HybridAPI bills at least `minUsd` per request; a lower reported figure is the raw token cost.
       if (reported === undefined || reported < rule.minUsd) return { costUsd: rule.minUsd, costEstimated: true };
       return { costUsd: reported, costEstimated: false };
     }

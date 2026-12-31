@@ -1,11 +1,11 @@
 import { brandProfile, type BrandProfile } from "@openpromo/shared";
-import { and, asc, desc, eq } from "drizzle-orm";
+import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, db, schema } from "../db";
 import { dispatch } from "../jobs/dispatch";
 import { requireProject, requireUser } from "../lib/context";
-import { AppError, badRequest, conflict, parse } from "../lib/errors";
+import { AppError, badRequest, conflict, parse, parseChanges } from "../lib/errors";
 import { deleteProjectFiles } from "../lib/media-store";
 import { ingestGuardOptions } from "../lib/ingest-guard";
 import { assertSafeUrl, SsrfError } from "../lib/ssrf";
@@ -46,16 +46,19 @@ export function editedPaths(before: BrandProfile, after: BrandProfile): string[]
 }
 
 /** Reading the site spends from the user's key straight away, so a project needs one first. */
-async function requireYepKey(userId: string) {
+async function requireHybridKey(userId: string) {
   const [settings] = await db.select({ key: schema.userSettings.yepapiKeyEnc }).from(schema.userSettings).where(eq(schema.userSettings.userId, userId)).limit(1);
-  if (!settings?.key) throw new AppError(400, "yepapi_key_missing", "Add your YepAPI key in Settings before adding a website.");
+  if (!settings?.key) throw new AppError(400, "yepapi_key_missing", "Add your HybridAPI key in Settings before adding a website.");
 }
 
-async function startIngest(projectId: string) {
-  await dataDb
+async function startIngest(projectId: string, changes: { brand?: BrandProfile } = {}) {
+  // One read at a time: a second request arriving together with the first finds nothing to claim.
+  const [claimed] = await dataDb
     .update(schema.projects)
-    .set({ brandStatus: "ingesting", brandError: null, brandProgress: { step: "Queued", percent: 0 } })
-    .where(eq(schema.projects.id, projectId));
+    .set({ ...changes, brandStatus: "ingesting", brandError: null, brandProgress: { step: "Queued", percent: 0 } })
+    .where(and(eq(schema.projects.id, projectId), ne(schema.projects.brandStatus, "ingesting")))
+    .returning({ id: schema.projects.id });
+  if (!claimed) throw conflict("The website is already being read.");
   await dispatch("brand.ingest", { projectId }, (message) =>
     dataDb.update(schema.projects).set({ brandStatus: "failed", brandError: message, brandProgress: null }).where(eq(schema.projects.id, projectId)),
   );
@@ -93,7 +96,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.post("/projects", async (request, reply) => {
     const user = await requireUser(request);
     const input = parse(z.object({ url: z.string().trim().min(3).max(2000), name: z.string().trim().max(120).optional() }), request.body);
-    await requireYepKey(user.id);
+    await requireHybridKey(user.id);
     const { url, domain } = await websiteOf(input.url);
     const [project] = await dataDb
       .insert(schema.projects)
@@ -111,7 +114,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.patch<{ Params: { projectId: string } }>("/projects/:projectId", async (request) => {
     const user = await requireUser(request);
     const project = await requireProject(user.id, request.params.projectId);
-    const input = parse(
+    const input = parseChanges(
       z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional() }),
       request.body,
     );
@@ -137,11 +140,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const project = await requireProject(user.id, request.params.projectId);
     const { reset } = parse(z.object({ reset: z.boolean().default(false) }), request.body ?? {});
-    if (project.brandStatus === "ingesting") throw conflict("The website is already being read.");
-    if (reset && project.brand) {
-      await dataDb.update(schema.projects).set({ brand: { ...project.brand, edited: [] } }).where(eq(schema.projects.id, project.id));
-    }
-    await startIngest(project.id);
+    await startIngest(project.id, reset && project.brand ? { brand: { ...project.brand, edited: [] } } : {});
     return { ok: true, data: { brandStatus: "ingesting" } };
   });
 

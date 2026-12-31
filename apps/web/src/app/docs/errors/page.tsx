@@ -24,13 +24,18 @@ export default function ErrorsPage() {
         head={['Code', 'Status', 'What to do']}
         mono={[0, 1]}
         rows={[
-          ['yepapi_key_missing', '400', 'Add your YepAPI key under Settings and usage. A project needs one before the website can be read.'],
-          ['yepapi_key_invalid', '400', 'YepAPI rejected the key. Copy the whole key again from YepAPI and replace it in Settings.'],
-          ['yepapi_no_credits', '402', 'Your YepAPI balance is empty. Top up at yepapi.com; OpenPromo cannot do it for you.'],
-          ['yepapi_account_frozen', '402', 'YepAPI reports the account as frozen. Contact YepAPI support.'],
+          ['yepapi_key_missing', '400', 'Add your HybridAPI key under Settings and usage. A project needs one before the website can be read.'],
+          ['yepapi_key_invalid', '400', 'HybridAPI rejected the key. Copy the whole key again from HybridAPI and replace it in Settings.'],
+          ['yepapi_no_credits', '402', 'Your HybridAPI account cannot pay for the call. Top up at hybridapi.com; OpenPromo cannot do it for you. On a new account, AI models unlock with the first top-up.'],
+          ['yepapi_account_frozen', '402', 'HybridAPI reports the account as frozen. Contact HybridAPI support.'],
           ['budget_reached', '402', 'The call would cross your monthly spending limit, so nothing was spent. Raise or clear the limit in Settings, or wait for the next month (months start on the 1st, UTC).'],
         ]}
       />
+
+      <p>
+        Codes that start with <code>yepapi_</code> are about HybridAPI, which was called YepAPI until December 2026. They keep
+        their names so nothing that reads them breaks.
+      </p>
 
       <h2 id="requests">Requests</h2>
       <DocTable
@@ -39,12 +44,13 @@ export default function ErrorsPage() {
         mono={[0, 1]}
         rows={[
           ['unauthorized', '401', 'Sign in, or send a valid API key: Authorization: Bearer opro_…'],
-          ['forbidden', '403', 'This setting can only be changed from the dashboard while signed in: the YepAPI key, the spending limit and API keys.'],
+          ['forbidden', '403', 'This setting can only be changed from the dashboard while signed in: the HybridAPI key, the spending limit and API keys.'],
           ['forbidden_origin', '403', 'A signed-in browser request came from another site. Call the API with an API key instead.'],
           ['validation_error', '400', 'A field is missing or invalid. The message names it, and details lists every problem.'],
           ['bad_request', '400', 'The request cannot be done as asked, for example a format the creation type does not support, or a render while checks have errors. The message says what to change.'],
           ['not_found', '404', 'The project, idea, creation, render or asset does not exist, or belongs to another account.'],
           ['conflict', '409', 'Something is still running: the website is being read, the brand profile is not ready yet, or the creation is rendering. Wait and try again.'],
+          ['out_of_date', '409', 'The creation changed after you read it: another edit, a chat change or a finished render. Read it again, then make your edit on the new copy.'],
           ['payload_too_large', '413', 'The upload is over 200 MB, or the JSON body is over 1 MB.'],
           ['rate_limited', '429', 'Too many requests from your address. Wait a little.'],
         ]}
@@ -58,10 +64,10 @@ export default function ErrorsPage() {
         rows={[
           ['ai_bad_output', '502', 'The model’s answer could not be used, for example a creation with no scenes. Try again; a short, clear brief helps.'],
           ['generation_failed', '502', 'A picture, clip, voice or music job failed at the model. You were not charged for it. Try again, or use your own picture.'],
-          ['yepapi_validation', '400', 'YepAPI rejected the request. The message has its reason.'],
-          ['yepapi_rate_limited', '429', 'YepAPI is limiting requests. Try again shortly.'],
-          ['yepapi_timeout', '504', 'YepAPI took too long. You were not charged if the call failed.'],
-          ['yepapi_error', '502', 'YepAPI returned another error. The message has the details.'],
+          ['yepapi_validation', '400', 'HybridAPI rejected the request. The message has its reason.'],
+          ['yepapi_rate_limited', '429', 'HybridAPI is limiting requests. Try again shortly.'],
+          ['yepapi_timeout', '504', 'HybridAPI took too long. You were not charged if the call failed.'],
+          ['yepapi_error', '502', 'HybridAPI returned another error. The message has the details.'],
           ['queue_unavailable', '503', 'The background queue is not available, so nothing was started or spent. Try again in a moment.'],
         ]}
       />

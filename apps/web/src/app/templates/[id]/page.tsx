@@ -8,7 +8,7 @@ import { CtaBand } from '@/components/cta-band';
 import { FaqList } from '@/components/faq';
 import { JsonLd } from '@/components/json-ld';
 import { TemplateCard } from '@/components/template-card';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { getTemplateById, isVideoTemplate, kindLayout, kindOf, modelsOf, previewOf, priceText, recipeName, templateFaqs, templateKinds, templateTitles } from '@/content/templates';
 import { pageMeta } from '@/lib/metadata';
 import { breadcrumbList, faqPage } from '@/lib/schema';
@@ -172,7 +172,7 @@ export default async function TemplatePage({ params }: TemplatePageProps) {
         </div>
       </section>
 
-      <YepapiOffer />
+      <HybridapiOffer />
 
       <CtaBand title={`Make a ${t.name.toLowerCase()} for your business.`} body="Add your website, pick this template and approve the script. OpenPromo makes the rest." />
     </>

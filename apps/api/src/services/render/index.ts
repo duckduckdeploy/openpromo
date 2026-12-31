@@ -4,15 +4,15 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, toSrt, videoDocument, type CaptionCue, type DocumentInput, type RenderAssets, type SpokenLine, type VoiceClip } from "@openpromo/render";
 import { CREATION_TYPES, creationSpec, getTemplate, MEDIA_FORMATS, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
-import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/yepapi";
-import { eq, inArray } from "drizzle-orm";
+import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/hybridapi";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
-import { ffmpeg, mediaDurationMs, voicedSpans } from "../../lib/ffmpeg";
+import { ffmpeg, inputArgs, mediaDurationMs, voicedSpans } from "../../lib/ffmpeg";
 import { localFile, mediaRoot, saveAsset, type Asset } from "../../lib/media-store";
-import { errorMessage } from "../../lib/yep";
+import { errorMessage } from "../../lib/hybridapi";
 import { withPage } from "../browser";
-import { generateAsset } from "../media";
+import { generateAsset, type GenerateRequest } from "../media";
 
 type Creation = typeof schema.creations.$inferSelect;
 type Project = typeof schema.projects.$inferSelect;
@@ -38,7 +38,29 @@ function ensureFfmpegOnPath() {
 
 // ── Generating what the spec still lacks ──────────────────────────────────
 
-type Ctx = { project: Project; creation: Creation; brand: BrandProfile; spec: CreationSpec; format: MediaFormat };
+type Ctx = {
+  project: Project;
+  creation: Creation;
+  brand: BrandProfile;
+  spec: CreationSpec;
+  format: MediaFormat;
+  renderId: string;
+  /** The first failure. Nothing more is bought for this render once it is set. */
+  failed?: { error: unknown };
+};
+
+/** Throws when there is no longer a render to work for: something failed, or the creation was deleted. */
+async function stillWanted(ctx: Ctx): Promise<void> {
+  if (ctx.failed) throw ctx.failed.error;
+  const [row] = await dataDb.select({ id: schema.renders.id }).from(schema.renders).where(eq(schema.renders.id, ctx.renderId)).limit(1);
+  if (!row) throw new Error("The creation was deleted while it was rendering");
+}
+
+/** Buys (or reuses) one piece of media for this render. */
+async function make(ctx: Ctx, request: Omit<GenerateRequest, "projectId" | "userId" | "creationId">): Promise<Asset> {
+  await stillWanted(ctx);
+  return generateAsset({ ...request, projectId: ctx.project.id, userId: ctx.project.userId, creationId: ctx.creation.id });
+}
 
 /** Brand images every picture prompt may lean on: the logo, and a product photo when the scene names one. */
 function referencesFor(ctx: Ctx): string[] {
@@ -64,10 +86,7 @@ async function fillCast(ctx: Ctx): Promise<void> {
   for (const member of ctx.spec.cast) {
     if (member.sheetAssetId) continue;
     const model = DEFAULT_MEDIA_MODELS.image;
-    const asset = await generateAsset({
-      projectId: ctx.project.id,
-      userId: ctx.project.userId,
-      creationId: ctx.creation.id,
+    const asset = await make(ctx, {
       target: `cast:${member.id}`,
       kind: "image",
       role: "photo",
@@ -97,10 +116,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
   // A clip that starts from a drawn keyframe: draw it first, so the cast and the product look right.
   if (kind === "video" && !ref.generate.sourceAssetId && ref.generate.keyframe) {
     const imageModel = DEFAULT_MEDIA_MODELS.image;
-    const frame = await generateAsset({
-      projectId: ctx.project.id,
-      userId: ctx.project.userId,
-      creationId: ctx.creation.id,
+    const frame = await make(ctx, {
       target: `${target}:keyframe`,
       kind: "image",
       role: "photo",
@@ -109,6 +125,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
       options: { aspectRatio: nearestAspectRatio(imageModel, width, height) ?? "1:1" },
       referenceAssetIds: castRefs.length ? castRefs : referencesFor(ctx),
       name: `Keyframe: ${ref.generate.keyframe.slice(0, 70)}`,
+      take: ref.generate.take,
     });
     ref.generate.sourceAssetId = frame.id;
   }
@@ -118,10 +135,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
   const speech = dialogue.trim() ? ` The person says, clearly and naturally: "${dialogue.trim()}"` : "";
   const sound = kind === "video" ? (ref.keepAudio ? (speech ? "" : " Natural ambient sound only, no speech.") : " No dialogue, no speech.") : "";
   const prompt = kind === "video" ? `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${speech}${sound}${noText}` : `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${castNote}${noText}`;
-  const asset = await generateAsset({
-    projectId: ctx.project.id,
-    userId: ctx.project.userId,
-    creationId: ctx.creation.id,
+  const asset = await make(ctx, {
     target,
     kind: kind === "video" ? "video" : "image",
     role: kind === "video" ? "broll" : role,
@@ -149,22 +163,35 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
     // A first frame must already have the clip's shape, or the model pads or crops it on its own.
     referenceSize: kind === "video" && ref.generate.sourceAssetId ? (width >= height ? { width: 1280, height: 720 } : { width: 720, height: 1280 }) : undefined,
     name: ref.generate.prompt.slice(0, 80),
+    take: ref.generate.take,
   });
   ref.assetId = asset.id;
   ref.made = ref.generate;
   ref.generate = null;
 }
 
-/** Runs `work` over `items`, at most `limit` at a time. */
-async function eachLimit<T>(items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
+/**
+ * Runs `work` over `items`, at most `limit` at a time. After a failure nothing new is started, and
+ * what is already running is waited for: it is being paid for, so its result is kept.
+ */
+async function eachLimit<T>(ctx: Ctx, items: T[], limit: number, work: (item: T) => Promise<void>): Promise<void> {
   const queue = [...items];
-  await Promise.all(Array.from({ length: Math.min(limit, queue.length) }, async () => {
-    while (queue.length) await work(queue.shift()!);
-  }));
+  await Promise.all(
+    Array.from({ length: Math.min(limit, queue.length) }, async () => {
+      while (queue.length && !ctx.failed) {
+        try {
+          await work(queue.shift()!);
+        } catch (error) {
+          ctx.failed ??= { error };
+        }
+      }
+    }),
+  );
+  if (ctx.failed) throw ctx.failed.error;
 }
 
-/** Scenes whose pictures and clips are made at the same time. AI clips take minutes each. */
-const MEDIA_PARALLEL = 4;
+/** Scenes whose pictures, clips or voice lines are made at the same time. AI clips take minutes each. */
+const MEDIA_PARALLEL = env.MEDIA_JOB_CONCURRENCY;
 
 /**
  * Generates every picture and clip the spec asks for but does not have yet, and stores the ids in
@@ -172,7 +199,7 @@ const MEDIA_PARALLEL = 4;
  */
 export async function fillSceneMedia(ctx: Ctx): Promise<void> {
   await fillCast(ctx);
-  await eachLimit(ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
+  await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
     await fillMedia(ctx, scene.media, "photo", `scene:${scene.id}:media`, scene.durationMs, scene.dialogue);
     await fillMedia(ctx, scene.background, "background", `scene:${scene.id}:background`, scene.durationMs);
   });
@@ -182,13 +209,10 @@ export async function fillSceneMedia(ctx: Ctx): Promise<void> {
 async function fillVoice(ctx: Ctx): Promise<Map<string, Asset>> {
   const lines = new Map<string, Asset>();
   if (!ctx.spec.audio.voice.enabled) return lines;
-  await eachLimit(ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
+  await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
     const text = scene.narration.trim();
     if (!text) return;
-    const asset = await generateAsset({
-      projectId: ctx.project.id,
-      userId: ctx.project.userId,
-      creationId: ctx.creation.id,
+    const asset = await make(ctx, {
       target: `scene:${scene.id}:voice`,
       kind: "speech",
       role: "voice",
@@ -205,14 +229,15 @@ async function fillVoice(ctx: Ctx): Promise<Map<string, Asset>> {
 async function fillMusic(ctx: Ctx): Promise<Asset | null> {
   const music = ctx.spec.audio.music;
   if (music.assetId) {
-    const [asset] = await dataDb.select().from(schema.assets).where(eq(schema.assets.id, music.assetId)).limit(1);
+    const [asset] = await dataDb
+      .select()
+      .from(schema.assets)
+      .where(and(eq(schema.assets.id, music.assetId), eq(schema.assets.projectId, ctx.project.id)))
+      .limit(1);
     return asset ?? null;
   }
   if (!music.prompt.trim()) return null;
-  const asset = await generateAsset({
-    projectId: ctx.project.id,
-    userId: ctx.project.userId,
-    creationId: ctx.creation.id,
+  const asset = await make(ctx, {
     target: "music",
     kind: "music",
     role: "music",
@@ -269,7 +294,7 @@ async function screenshotScene(dir: string, input: DocumentInput, sceneIndex: nu
   const { width, height } = MEDIA_FORMATS[input.format];
   const file = path.join(dir, `scene-${sceneIndex}.html`);
   await writeFile(file, imageDocument(input, sceneIndex));
-  return withPage({ width, height }, async (page) => {
+  return withPage({ width, height, folder: dir }, async (page) => {
     // Not "network idle": a video backdrop can keep the page busy for minutes. The page's own ready
     // flag covers fonts and images; a video then gets a while to show its first frame.
     await page.goto(pathToFileURL(file).href, { waitUntil: "load", timeout: 120_000 });
@@ -287,7 +312,7 @@ async function slidesPdf(dir: string, format: MediaFormat, slides: string[]): Pr
   const html = `<!doctype html><html><head><style>@page{size:${width}px ${height}px;margin:0}*{margin:0}img{display:block;width:${width}px;height:${height}px;page-break-after:always}</style></head><body>${slides.map((s) => `<img src="${s}">`).join("")}</body></html>`;
   const file = path.join(dir, "slides.html");
   await writeFile(file, html);
-  return withPage({ width, height }, async (page) => {
+  return withPage({ width, height, folder: dir }, async (page) => {
     await page.goto(pathToFileURL(file).href, { waitUntil: "load" });
     return Buffer.from(await page.pdf({ width: `${width}px`, height: `${height}px`, printBackground: true, pageRanges: "" }));
   });
@@ -366,7 +391,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
     if (!ref?.keepAudio || !file?.video) continue;
     const audioPath = `clip-audio-${scene.id}.m4a`;
     try {
-      await ffmpeg(["-y", "-i", path.join(folder.dir, file.path), "-vn", "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "160k", path.join(folder.dir, audioPath)]);
+      await ffmpeg(["-y", ...(await inputArgs(path.join(folder.dir, file.path))), "-vn", "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "160k", path.join(folder.dir, audioPath)]);
       const durationMs = await mediaDurationMs(path.join(folder.dir, audioPath));
       if (durationMs) clipAudio.set(scene.id, { path: audioPath, durationMs });
     } catch {
@@ -393,21 +418,24 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
     }
     const line = voice.get(scene.id);
     if (!line?.durationMs) continue;
+    // A file that has gone leaves the scene silent, as a missing picture leaves it plain.
+    const file = folder.assets.files[line.id]?.path;
+    if (!file) continue;
     const startMs = timing.starts[i]! + 150;
-    const file = path.join(folder.dir, folder.assets.files[line.id]!.path);
-    voiceClips.push({ path: folder.assets.files[line.id]!.path, startMs, durationMs: line.durationMs });
-    const voiced = ctx.spec.captions === "none" ? [] : await voicedSpans(file, line.durationMs);
+    voiceClips.push({ path: file, startMs, durationMs: line.durationMs });
+    const voiced = ctx.spec.captions === "none" ? [] : await voicedSpans(path.join(folder.dir, file), line.durationMs);
     spoken.push({ text: scene.narration, startMs, durationMs: line.durationMs, voiced, emphasis: scene.emphasis });
   }
   const captions: CaptionCue[] = ctx.spec.captions === "none" ? [] : captionCues(spoken, captionLimits(captionPreset(ctx.spec.captions, ctx.spec.captionStyle)));
 
+  const musicFile = music ? folder.assets.files[music.id]?.path : undefined;
   const html = videoDocument({
     brand: ctx.brand,
     spec: ctx.spec,
     format: render.format,
     assets: folder.assets,
     voice: voiceClips,
-    music: music?.durationMs ? { path: folder.assets.files[music.id]!.path, durationMs: music.durationMs, volume: ctx.spec.audio.music.volume } : null,
+    music: music?.durationMs && musicFile ? { path: musicFile, durationMs: music.durationMs, volume: ctx.spec.audio.music.volume } : null,
     captions,
     sceneStarts: timing.starts,
     sceneDurations: timing.durations,
@@ -445,7 +473,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
 }
 
 /**
- * Chrome and ffmpeg are the heavy part of a render; making the media is mostly waiting on YepAPI.
+ * Chrome and ffmpeg are the heavy part of a render; making the media is mostly waiting on HybridAPI.
  * Renders are taken from the queue several at a time, and only the drawing waits for a slot.
  */
 let drawing = 0;
@@ -461,37 +489,50 @@ async function withDrawSlot<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
+/** The spec changed: an editor that still holds the old one must reload it (see the PUT route). */
+const nextRevision = sql`${schema.creations.revision} + 1`;
+
 /** Runs a queued render to the end; failures are recorded on the render and the creation. */
 export async function runRender(renderId: string): Promise<void> {
-  const [render] = await dataDb.select().from(schema.renders).where(eq(schema.renders.id, renderId));
-  if (!render || render.status === "done") return;
+  // Claimed in one step, so a render that is in the queue twice (after a restart) runs once.
+  const [render] = await dataDb
+    .update(schema.renders)
+    .set({ status: "running", startedAt: new Date(), progress: 2 })
+    .where(and(eq(schema.renders.id, renderId), eq(schema.renders.status, "queued")))
+    .returning();
+  if (!render) return;
   const [creation] = await dataDb.select().from(schema.creations).where(eq(schema.creations.id, render.creationId));
   const [project] = creation ? await dataDb.select().from(schema.projects).where(eq(schema.projects.id, creation.projectId)) : [];
-  if (!creation || !project?.brand) return;
+  if (!creation || !project?.brand) {
+    await dataDb.update(schema.renders).set({ status: "failed", error: "The brand profile is not ready.", finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
+    return;
+  }
 
-  await dataDb.update(schema.renders).set({ status: "running", startedAt: new Date(), progress: 2 }).where(eq(schema.renders.id, renderId));
   await dataDb.update(schema.creations).set({ status: "rendering", error: null }).where(eq(schema.creations.id, creation.id));
-  const ctx: Ctx = { project, creation, brand: project.brand, spec: creationSpec.parse(structuredClone(creation.spec)), format: render.format };
+  // Set once the saved spec has been read; a failure before that must not touch it.
+  let ctx: Ctx | undefined;
   try {
+    ctx = { project, creation, brand: project.brand, spec: creationSpec.parse(structuredClone(creation.spec)), format: render.format, renderId };
     await fillSceneMedia(ctx);
     await progress(renderId, 20);
     const isVideo = CREATION_TYPES[creation.type].video;
     const voice = isVideo ? await fillVoice(ctx) : new Map<string, Asset>();
     const music = isVideo ? await fillMusic(ctx) : null;
     // Generated ids go back into the spec, so editing one scene never pays for the others again.
-    await dataDb.update(schema.creations).set({ spec: ctx.spec }).where(eq(schema.creations.id, creation.id));
+    await dataDb.update(schema.creations).set({ spec: ctx.spec, revision: nextRevision }).where(eq(schema.creations.id, creation.id));
     await progress(renderId, 30);
 
-    const result = await withDrawSlot<{ outputs: string[]; posterAssetId: string | null; captionsAssetId: string | null }>(() => isVideo
-      ? renderVideo(ctx, render, voice, music)
-      : (async () => {
-          const folder = await renderFolder(renderId, project.id, assetIds(ctx.spec, ctx.brand));
-          try {
-            return await renderStills(ctx, render, folder);
-          } finally {
-            await rm(folder.dir, { recursive: true, force: true });
-          }
-        })());
+    const ready = ctx;
+    const result = await withDrawSlot<{ outputs: string[]; posterAssetId: string | null; captionsAssetId: string | null }>(async () => {
+      await stillWanted(ready);
+      if (isVideo) return renderVideo(ready, render, voice, music);
+      const folder = await renderFolder(renderId, project.id, assetIds(ready.spec, ready.brand));
+      try {
+        return await renderStills(ready, render, folder);
+      } finally {
+        await rm(folder.dir, { recursive: true, force: true });
+      }
+    });
 
     await dataDb
       .update(schema.renders)
@@ -501,7 +542,7 @@ export async function runRender(renderId: string): Promise<void> {
   } catch (error) {
     const message = errorMessage(error);
     await dataDb.update(schema.renders).set({ status: "failed", error: message, finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
-    await dataDb.update(schema.creations).set({ status: "failed", error: message, spec: ctx.spec }).where(eq(schema.creations.id, creation.id));
+    await dataDb.update(schema.creations).set({ status: "failed", error: message, ...(ctx ? { spec: ctx.spec, revision: nextRevision } : {}) }).where(eq(schema.creations.id, creation.id));
     await rm(path.join(mediaRoot(), ".render", renderId), { recursive: true, force: true }).catch(() => {});
     throw error;
   }

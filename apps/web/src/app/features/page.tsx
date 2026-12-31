@@ -3,7 +3,7 @@ import { CtaBand } from '@/components/cta-band';
 import { FeatureGrid } from '@/components/feature-grid';
 import { JsonLd } from '@/components/json-ld';
 import { SectionHeader, StatusNote } from '@/components/section';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { features } from '@/content/features';
 import { pageMeta } from '@/lib/metadata';
 import { breadcrumbList } from '@/lib/schema';
@@ -40,7 +40,7 @@ export default function FeaturesPage() {
           <FeatureGrid headingLevel="h2" />
         </div>
       </section>
-      <YepapiOffer />
+      <HybridapiOffer />
       <CtaBand />
     </>
   );

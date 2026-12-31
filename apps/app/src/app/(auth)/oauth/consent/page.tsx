@@ -69,13 +69,13 @@ function Consent() {
         <p className="font-medium">It will be able to</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
           <li>read your projects, brand profiles, ideas, creations and media library</li>
-          <li>write and render media, which is billed to your YepAPI balance, under your monthly limit</li>
-          <li>create and change projects, trackers, prompts and audits</li>
+          <li>write and render media, which is billed to your HybridAPI balance, under your monthly limit</li>
+          <li>create and change projects, brand profiles, ideas and creations</li>
         </ul>
         <p className="mt-3 font-medium">It cannot</p>
         <ul className="mt-1 list-disc space-y-1 pl-5 text-muted">
-          <li>see your YepAPI key, API keys or password</li>
-          <li>connect Google accounts or create API keys</li>
+          <li>see your HybridAPI key, API keys or password</li>
+          <li>change your HybridAPI key or spending limit, or create API keys</li>
         </ul>
       </div>
       <p className="text-xs text-muted">Only connect apps you trust. You can disconnect it at any time in Settings.</p>

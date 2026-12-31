@@ -67,8 +67,8 @@ export default function HowItWorksPage() {
         ]}
       />
       <p>
-        There are ten scene layouts: hero, statement, big number, list, quote, screenshot in a device frame, product, picture
-        and text, offer, and call to action, each in a clean, bold or photo look.
+        There are eleven scene layouts: hero, statement, big number, list, quote, screenshot in a device frame, product, picture
+        and text, offer, call to action and full frame, each in a clean, bold or photo look.
       </p>
 
       <h2 id="checks">Checks</h2>
@@ -82,14 +82,15 @@ export default function HowItWorksPage() {
 
       <h2 id="rendering">Rendering</h2>
       <p>
-        Scenes are HTML and CSS templates rendered in headless Chrome, so text is always real text in your brand fonts. A fit
+        Scenes are HTML and CSS templates rendered in headless Chrome, so titles and captions are real text in your brand fonts. A fit
         pass shrinks text until nothing overflows, and color pairs below WCAG AA contrast are fixed automatically. Videos are
         put together with Hyperframes (Apache-2.0) and FFmpeg, which add the voiceover, music and word-by-word captions.
       </p>
       <Callout title="What AI does, and what it does not">
         <p>
           AI reads your site and writes ideas, captions and scripts. It can make backdrop pictures, B-roll clips, voiceovers
-          and music. It never draws your text, so there is no garbled lettering.
+          and music. Titles and captions are never drawn by AI. The exception is the designed-poster templates, where the
+          picture itself carries the lettering: read it before you post.
         </p>
       </Callout>
       <p>
@@ -105,7 +106,7 @@ export default function HowItWorksPage() {
 
       <h2 id="storage">What is stored, and where</h2>
       <p>
-        Accounts, encrypted YepAPI keys, API keys and the usage log live in one Postgres database; projects, brand profiles,
+        Accounts, encrypted HybridAPI keys, API keys and the usage log live in one Postgres database; projects, brand profiles,
         ideas, creations and renders in a second one. Files live in a media folder (<code>MEDIA_DIR</code>, a Docker volume when
         self-hosted) and are served only to their owner. See <Link href="/docs/self-hosting">Self-hosting</Link>.
       </p>

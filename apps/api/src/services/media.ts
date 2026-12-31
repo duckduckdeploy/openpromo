@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
-import { DEFAULT_MEDIA_MODELS, isYepApiError, mediaModel, runMediaJob, type MediaKind, type MediaOptions } from "@openpromo/yepapi";
+import { DEFAULT_MEDIA_MODELS, isHybridApiError, mediaModel, runMediaJob, type MediaKind, type MediaOptions } from "@openpromo/hybridapi";
 import { and, desc, eq } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import type { AssetKind, AssetRole } from "../db/data-schema";
 import sharp from "sharp";
-import { readAsset, referenceSheet, saveAsset, type Asset } from "../lib/media-store";
-import { getYep } from "../lib/yep";
+import { assetExists, readAsset, referenceSheet, saveAsset, type Asset } from "../lib/media-store";
+import { getHybridApi, settleJob } from "../lib/hybridapi";
 
 /**
- * Generated media: one YepAPI job per picture, clip, voice line or music bed. Each job is a row
- * (media_jobs), so a restart picks up a job YepAPI is still working on instead of paying for it
+ * Generated media: one HybridAPI job per picture, clip, voice line or music bed. Each job is a row
+ * (media_jobs), so a restart picks up a job HybridAPI is still working on instead of paying for it
  * again, and the same request made twice for a project reuses the first result.
  */
 
@@ -30,6 +30,8 @@ export type GenerateRequest = {
   referenceSize?: { width: number; height: number };
   /** A name for the library. */
   name?: string;
+  /** A higher number asks for another result of the same request (GenerateSpec.take). */
+  take?: number;
   /** Pay again even if the same request was made before. */
   fresh?: boolean;
 };
@@ -37,7 +39,7 @@ export type GenerateRequest = {
 const ASSET_KIND: Record<MediaKind, AssetKind> = { image: "image", video: "video", speech: "audio", music: "audio" };
 
 function cacheKey(request: GenerateRequest, model: string): string {
-  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort()]);
+  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort(), ...(request.take ? [request.take] : [])]);
   return createHash("sha256").update(payload).digest("hex").slice(0, 40);
 }
 
@@ -49,7 +51,7 @@ async function firstFrame(image: Buffer, size: { width: number; height: number }
 
 async function loadReferences(projectId: string, ids: string[]): Promise<Buffer[]> {
   const out: Buffer[] = [];
-  for (const id of ids.slice(0, 3)) {
+  for (const id of ids.slice(0, 4)) {
     const [asset] = await dataDb
       .select()
       .from(schema.assets)
@@ -60,14 +62,27 @@ async function loadReferences(projectId: string, ids: string[]): Promise<Buffer[
   return out;
 }
 
-/** Makes (or reuses) one generated asset. Throws on failure; failed jobs are not billed. */
 const isUpstreamFailure = (error: unknown) =>
-  isYepApiError(error) && error.code === "MEDIA_JOB_FAILED" && /upstream data provider error|internal error|temporarily unavailable|try again/i.test(error.message);
+  isHybridApiError(error) && error.code === "MEDIA_JOB_FAILED" && /upstream data provider error|internal error|temporarily unavailable|try again/i.test(error.message);
 
+/** HybridAPI no longer has the job (results are kept for an hour), so waiting for it is pointless. */
+const isGone = (error: unknown) => isHybridApiError(error) && (error.isNotFound || error.code === "JOB_NOT_FOUND" || error.code === "JOB_EXPIRED");
+
+// The same picture asked for by two scenes at once is made, and paid for, once.
+const making = new Map<string, Promise<Asset>>();
+
+/** Makes (or reuses) one generated asset. Throws on failure; failed jobs are not billed. */
 export async function generateAsset(request: GenerateRequest): Promise<Asset> {
   const model = request.model ?? DEFAULT_MEDIA_MODELS[request.kind];
   const key = cacheKey(request, model);
+  if (request.fresh) return makeAsset(request, model, key);
+  const flight = `${request.projectId}:${key}`;
+  const pending = making.get(flight) ?? makeAsset(request, model, key).finally(() => making.delete(flight));
+  making.set(flight, pending);
+  return pending;
+}
 
+async function makeAsset(request: GenerateRequest, model: string, key: string): Promise<Asset> {
   if (!request.fresh) {
     const [done] = await dataDb
       .select()
@@ -77,7 +92,7 @@ export async function generateAsset(request: GenerateRequest): Promise<Asset> {
       .limit(1);
     if (done?.assetId) {
       const [asset] = await dataDb.select().from(schema.assets).where(eq(schema.assets.id, done.assetId)).limit(1);
-      if (asset) return asset;
+      if (asset && (await assetExists(asset))) return asset;
     }
   }
 
@@ -107,9 +122,14 @@ export async function generateAsset(request: GenerateRequest): Promise<Asset> {
           status: "running",
         })
         .returning();
+  // What HybridAPI knows this job as, kept up to date so a failure below can tell whether one is out there.
+  let yepJobId = open?.yepJobId ?? null;
+  if (yepJobId && open!.costUsd > 0) settleJob(yepJobId);
 
-  const yep = await getYep({ userId: request.userId, projectId: request.projectId, feature: `media.${request.kind}` });
   try {
+    // freeOnly: collecting a job that is already paid for must work with the budget used up. A new
+    // submit is still checked against it.
+    const hybrid = await getHybridApi({ userId: request.userId, projectId: request.projectId, feature: `media.${request.kind}`, freeOnly: true });
     const references = request.referenceAssetIds?.length ? await loadReferences(request.projectId, request.referenceAssetIds) : [];
     const usable = references.length && mediaModel(model)?.acceptsImage !== false;
     const imageData = !usable
@@ -119,7 +139,7 @@ export async function generateAsset(request: GenerateRequest): Promise<Asset> {
         : await referenceSheet(references);
     const run = (jobId?: string) =>
       runMediaJob(
-        yep,
+        hybrid,
         { model, prompt: request.prompt, options: request.options, imageData },
         {
           jobId,
@@ -127,22 +147,35 @@ export async function generateAsset(request: GenerateRequest): Promise<Asset> {
           // Busy video queues can hold a clip for 20 minutes or more before it starts.
           timeoutMs: (request.kind === "video" ? 45 : 15) * 60_000,
           onSubmitted: async (id) => {
-            await dataDb.update(schema.mediaJobs).set({ yepJobId: id }).where(eq(schema.mediaJobs.id, job!.id));
+            yepJobId = id;
+            await dataDb.update(schema.mediaJobs).set({ yepJobId: id, error: null }).where(eq(schema.mediaJobs.id, job!.id));
           },
         },
       );
     let result: Awaited<ReturnType<typeof runMediaJob>>;
     for (let attempt = 0; ; attempt++) {
       try {
-        result = await run(attempt === 0 ? (open?.yepJobId ?? undefined) : undefined);
+        result = await run(attempt === 0 ? (yepJobId ?? undefined) : undefined);
         break;
       } catch (error) {
+        // A job from an earlier run that HybridAPI has since dropped: start a new one.
+        if (attempt === 0 && open?.yepJobId && isGone(error)) {
+          settleJob(open.yepJobId);
+          yepJobId = null;
+          continue;
+        }
         // "Upstream data provider error" is the model's provider failing, not the request: it is
         // not billed, and a new submit usually works. Safety refusals and bad requests fail at once.
         if (attempt >= 2 || !isUpstreamFailure(error)) throw error;
+        yepJobId = null;
       }
     }
-    if (!result.file) throw new Error("The model returned no file");
+    if (!result.file) {
+      yepJobId = null; // Finished, and asking again would return the same nothing.
+      throw new Error("The model returned no file");
+    }
+    // Paid for from here on: if saving fails, the next attempt collects this job's file again.
+    await dataDb.update(schema.mediaJobs).set({ costUsd: result.costUsd }).where(eq(schema.mediaJobs.id, job!.id));
     const asset = await saveAsset({
       projectId: request.projectId,
       source: "generated",
@@ -162,9 +195,12 @@ export async function generateAsset(request: GenerateRequest): Promise<Asset> {
       .where(eq(schema.mediaJobs.id, job!.id));
     return asset;
   } catch (error) {
+    // Only HybridAPI saying so ends a job it has accepted. After a timeout, a lost connection or a full
+    // disk the job may still finish and be billed, so the row stays open and the next render resumes it.
+    const resumable = yepJobId !== null && !isGone(error) && !(isHybridApiError(error) && error.code === "MEDIA_JOB_FAILED");
     await dataDb
       .update(schema.mediaJobs)
-      .set({ status: "failed", error: (error as Error).message.slice(0, 1000), finishedAt: new Date() })
+      .set({ error: (error as Error).message.slice(0, 1000), ...(resumable ? {} : { status: "failed" as const, finishedAt: new Date() }) })
       .where(eq(schema.mediaJobs.id, job!.id));
     throw error;
   }

@@ -1,6 +1,5 @@
 "use client";
 
-import { type CreationSpec } from "@openpromo/shared";
 import { useMutation } from "@tanstack/react-query";
 import { SendHorizontal, Sparkles } from "lucide-react";
 import { useState } from "react";
@@ -17,20 +16,39 @@ const SUGGESTIONS = ["Make the colours warmer", "Shorter, punchier voiceover", "
  * Change a creation by saying what you want. Each message becomes edits to the scenes, cast,
  * colours, voice, music or captions; the next render only remakes what the edits touched.
  */
-export function ChatPanel({ creationId, onApplied }: { creationId: string; onApplied: (spec: CreationSpec, creation: Creation) => void }) {
+export function ChatPanel({
+  creationId,
+  disabled,
+  beforeSend,
+  onSending,
+  onApplied,
+}: {
+  creationId: string;
+  /** While a render runs: edits would be refused. */
+  disabled: boolean;
+  /** Saves edits still waiting, so the model works from what is on screen. */
+  beforeSend: () => Promise<void>;
+  onSending: (sending: boolean) => void;
+  onApplied: (creation: Creation) => void;
+}) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [message, setMessage] = useState("");
   const send = useMutation({
-    mutationFn: (text: string) =>
-      api<ChatResult>(`/creations/${creationId}/chat`, { method: "POST", body: { message: text, history: turns.map(({ role, text }) => ({ role, text })) } }),
+    mutationFn: async (text: string) => {
+      await beforeSend();
+      // The API takes up to 20 earlier turns; the model reads the last few.
+      return api<ChatResult>(`/creations/${creationId}/chat`, { method: "POST", body: { message: text, history: turns.slice(-8).map(({ role, text }) => ({ role, text })) } });
+    },
+    onMutate: () => onSending(true),
+    onSettled: () => onSending(false),
     onSuccess: (result) => {
       setTurns((t) => [...t, { role: "assistant", text: result.reply, changes: result.changes, estimateUsd: result.estimateUsd }]);
-      onApplied(result.creation.spec, result.creation);
+      onApplied(result.creation);
     },
   });
   const submit = (text: string) => {
     const clean = text.trim();
-    if (!clean || send.isPending) return;
+    if (!clean || disabled || send.isPending) return;
     setTurns((t) => [...t, { role: "user", text: clean }]);
     setMessage("");
     send.mutate(clean);
@@ -41,7 +59,7 @@ export function ChatPanel({ creationId, onApplied }: { creationId: string; onApp
       {turns.length === 0 ? (
         <div className="flex flex-wrap gap-1.5">
           {SUGGESTIONS.map((s) => (
-            <button key={s} type="button" onClick={() => submit(s)} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-edge hover:text-ink">
+            <button key={s} type="button" disabled={disabled} onClick={() => submit(s)} className="rounded-full border border-line px-2.5 py-1 text-xs text-muted hover:border-edge hover:text-ink disabled:opacity-50">
               {s}
             </button>
           ))}
@@ -83,12 +101,12 @@ export function ChatPanel({ creationId, onApplied }: { creationId: string; onApp
           className="min-h-10 flex-1"
           aria-label="Describe a change"
         />
-        <Button type="submit" variant="primary" loading={send.isPending} disabled={!message.trim()} aria-label="Send">
+        <Button type="submit" variant="primary" loading={send.isPending} disabled={disabled || !message.trim()} aria-label="Send">
           <SendHorizontal className="size-4" aria-hidden />
         </Button>
       </form>
       <p className="flex items-center gap-1 text-[11px] text-faint">
-        <Sparkles className="size-3" aria-hidden /> Each message costs about a cent. Changes save at once; render again to see them.
+        <Sparkles className="size-3" aria-hidden /> {disabled ? "Wait for the render to finish before editing." : "Each message costs about a cent. Changes save at once; render again to see them."}
       </p>
       {send.error && <ErrorNote error={send.error} />}
     </div>

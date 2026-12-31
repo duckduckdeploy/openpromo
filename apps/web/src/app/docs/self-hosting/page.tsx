@@ -34,7 +34,7 @@ cp .env.example .env`;
 const serverEnv = `# .env on a server with the domain example.com
 AUTH_SECRET=...
 ENCRYPTION_KEY=...
-POSTGRES_PASSWORD=...           # a long random password
+POSTGRES_PASSWORD=...           # openssl rand -hex 32
 
 OPENPROMO_DOMAIN=example.com
 APP_URL=https://app.example.com
@@ -57,6 +57,12 @@ gunzip -c openpromo_data-2026-10-15.sql.gz | docker compose exec -T postgres psq
 
 # Back up the media files (screenshots, uploads, AI pieces and renders)
 docker compose cp api:/data/media ./media-$(date +%F)`;
+
+const changeDbPassword = `# Change the database password later: first in Postgres, then the same one in .env
+docker compose exec postgres psql -U openpromo -c "ALTER USER openpromo PASSWORD 'NEW_PASSWORD'"
+docker compose up -d`;
+
+const resetPassword = `docker compose exec api node_modules/.bin/tsx scripts/reset-password.ts person@example.com`;
 
 const fromSource = `pnpm install
 docker compose up -d postgres       # or point DATABASE_URL at your own Postgres
@@ -95,7 +101,7 @@ export default function SelfHostingPage() {
         <Step title="Set two secrets">
           <CodeBlock label="Terminal" code={secrets} />
           <p>
-            <code>AUTH_SECRET</code> signs sign-in sessions. <code>ENCRYPTION_KEY</code> encrypts the YepAPI keys you
+            <code>AUTH_SECRET</code> signs sign-in sessions. <code>ENCRYPTION_KEY</code> encrypts the HybridAPI keys you
             store; keep a copy somewhere safe, because they cannot be read without it.
           </p>
           <CodeBlock label="Terminal" code={secretsGenerate} />
@@ -143,7 +149,8 @@ export default function SelfHostingPage() {
         <Step title="Set the secrets and your domain">
           <CodeBlock label=".env" code={serverEnv} />
           <p>
-            The public addresses are built into the dashboard and the site, so set them before you start, and rebuild
+            Set <code>POSTGRES_PASSWORD</code> before the first start, using letters and digits only: Postgres keeps the
+            password it was created with. The public addresses are built into the dashboard and the site, so set them before you start, and rebuild
             if you change them.
           </p>
         </Step>
@@ -152,10 +159,17 @@ export default function SelfHostingPage() {
           <p>
             The <code>https</code> profile adds Caddy in front, which gets certificates from Let&apos;s Encrypt and
             renews them on its own. The app, site and API listen only on the server itself; Caddy is the only thing
-            facing the internet.
+            facing the internet. Your main domain opens the dashboard, with these docs at <code>/docs</code>.
           </p>
         </Step>
       </Steps>
+      <h3 id="accounts">Accounts</h3>
+      <p>
+        Anyone who can open the dashboard can create an account. Once you have made yours, set{' '}
+        <code>ALLOW_SIGNUP=false</code> in <code>.env</code> and run the start command again, so strangers cannot use your
+        server. OpenPromo sends no email; if someone forgets their password, this prints a new one:
+      </p>
+      <CodeBlock label="On the server" code={resetPassword} />
       <Callout title="Behind Cloudflare or another proxy">
         <p>
           If a proxy such as Cloudflare sits in front of the server, use its full, strict TLS mode and add{' '}
@@ -178,7 +192,7 @@ export default function SelfHostingPage() {
       <h2 id="backup">Backups</h2>
       <CodeBlock label="Terminal" code={backup} />
       <p>
-        Keep <code>.env</code> with your backups: the stored YepAPI keys cannot be read without the same{' '}
+        Keep <code>.env</code> with your backups: the stored HybridAPI keys cannot be read without the same{' '}
         <code>ENCRYPTION_KEY</code>. On a server, run the backup commands nightly with cron and copy the files off the
         machine.
       </p>
@@ -190,22 +204,26 @@ export default function SelfHostingPage() {
         mono={[0]}
         rows={[
           ['RENDER_CONCURRENCY', 'Renders at once, 1 by default. Each one runs Chrome and FFmpeg; raise it only on a bigger server.'],
-          ['MEDIA_JOB_CONCURRENCY', 'AI media jobs (voice, music, pictures, clips) at once, 4 by default.'],
+          ['MEDIA_JOB_CONCURRENCY', 'AI media jobs (voice lines, pictures, clips) at once in each render, 4 by default.'],
           ['INGEST_MAX_PAGES', 'Pages read when building a brand profile, 8 by default.'],
           ['API_BIND, APP_BIND, WEB_BIND', 'Which address each service listens on. 127.0.0.1 by default, so only this machine can reach them.'],
-          ['POSTGRES_PASSWORD', 'The database password. Set a long random one on a server.'],
+          ['OPENPROMO_HOME', 'With HTTPS: what your main domain opens. "dashboard" by default, or "site" for OpenPromo\'s public site.'],
+          ['ALLOW_SIGNUP', 'Set to false to stop new accounts being made. true by default.'],
+          ['POSTGRES_PASSWORD', 'The database password. Set a long one of letters and digits before the first start.'],
         ]}
       />
       <p>
         After changing <code>.env</code>, run <code>docker compose up -d</code> again.
       </p>
 
+      <CodeBlock label="Terminal" code={changeDbPassword} />
+
       <h2 id="source">From source, for development</h2>
       <CodeBlock label="Terminal" code={fromSource} />
       <p>
         <code>pnpm dev</code> runs the API on <code>:4100</code>, the dashboard on <code>:3200</code> and the site on{' '}
         <code>:3101</code> with live reload. <code>pnpm typecheck</code> and <code>pnpm test</code> run the checks; the
-        tests need no database or network, because they use an in-memory Postgres and a stand-in for YepAPI.
+        tests need no database or network, because they use an in-memory Postgres and a stand-in for HybridAPI.
       </p>
 
       <h2 id="next">Connect your agent next</h2>

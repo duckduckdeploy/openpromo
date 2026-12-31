@@ -2,6 +2,7 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
+import { signedAssetUrl } from "../lib/asset-links";
 import { resolveUser } from "../lib/context";
 import { issuer, SCOPE } from "../services/oauth";
 
@@ -40,7 +41,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     { name: "openpromo", version: "0.1.0" },
     {
       instructions:
-        "OpenPromo makes on-brand promo media (social images, carousels, reels, promo and tutorial videos) for the user's businesses. Each project is a website with a brand profile that every tool builds from. Paid tools spend the user's own YepAPI credits: state the price before you run them. Start with list_projects, then read the brand with get_brand.",
+        "OpenPromo makes on-brand promo media (social images, carousels, reels, promo and tutorial videos) for the user's businesses. Each project is a website with a brand profile that every tool builds from. Paid tools spend the user's own HybridAPI credits: state the price before you run them. Start with list_projects, then read the brand with get_brand.",
     },
   );
 
@@ -69,11 +70,11 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   }
 
   // ── Account ─────────────────────────────────────────────────────────────
-  tool("whoami", "The signed-in user and whether a YepAPI key is connected. Free.", {}, () => rest("GET", "/me"), true);
-  tool("get_balance", "Remaining YepAPI balance, and this month's spend and limit. Free.", {}, () => rest("GET", "/balance"), true);
+  tool("whoami", "The signed-in user and whether a HybridAPI key is connected. Free.", {}, () => rest("GET", "/me"), true);
+  tool("get_balance", "Remaining HybridAPI balance, and this month's spend and limit. Free.", {}, () => rest("GET", "/balance"), true);
   tool(
     "get_usage",
-    "What OpenPromo has spent with the user's YepAPI key this month, by feature and by day, with the 10 latest calls. Free.",
+    "What OpenPromo has spent with the user's HybridAPI key this month, by feature and by day, with the 10 latest calls. Free.",
     {},
     async () => {
       const usage = (await rest("GET", "/usage")) as Json;
@@ -86,7 +87,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   tool("list_projects", "The user's projects: one per website, with whether its brand profile is ready. Free.", {}, () => rest("GET", "/projects"), true);
   tool(
     "create_project",
-    "Add a website as a project. OpenPromo reads the site in the background (about a minute, roughly $0.10 of YepAPI credit) and builds the brand profile every tool uses. Poll get_brand until status is ready.",
+    "Add a website as a project. OpenPromo reads the site in the background (about a minute, roughly $0.10 of HybridAPI credit) and builds the brand profile every tool uses. Poll get_brand until status is ready.",
     { url: z.string().min(3).describe("The website, e.g. acme.com"), name: z.string().max(120).optional() },
     (a) => rest("POST", "/projects", { url: a.url, name: a.name }),
   );
@@ -199,9 +200,9 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   tool("get_creation", "A creation's scenes, post caption, checks and renders. Free.", { creation_id: z.string().uuid() }, (a) => rest("GET", `/creations/${a.creation_id}`), true);
   tool(
     "update_creation",
-    "Save edits to a creation: the full spec (scenes with layout, text, media, narration, duration; style; audio; captions), its title or post caption. Read it with get_creation first and send back the whole spec. The checks run again. Free.",
-    { creation_id: z.string().uuid(), spec: z.record(z.string(), z.unknown()).optional(), title: z.string().max(200).optional(), caption: z.string().max(5000).optional() },
-    (a) => rest("PUT", `/creations/${a.creation_id}`, { spec: a.spec, title: a.title, caption: a.caption }),
+    "Save edits to a creation: the full spec (scenes with layout, text, media, narration, duration; style; audio; captions), its title or post caption. Read it with get_creation first and send back the whole spec, with the revision you read so that nobody else's edit is overwritten. The checks run again. Free.",
+    { creation_id: z.string().uuid(), revision: z.number().int().optional().describe("revision from get_creation; the edit is refused if the creation has changed since"), spec: z.record(z.string(), z.unknown()).optional(), title: z.string().max(200).optional(), caption: z.string().max(5000).optional() },
+    (a) => rest("PUT", `/creations/${a.creation_id}`, { spec: a.spec, title: a.title, caption: a.caption, revision: a.revision }),
   );
   tool(
     "chat_edit_creation",
@@ -217,18 +218,22 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   );
   tool(
     "get_render",
-    "A render's status and progress; when done, its output, thumbnail and caption file ids. Files download from /api/assets/{id}/file with the same API key. Free.",
+    "A render's status and progress; when done, links to its files, thumbnail and captions. Each link opens one file without signing in and works for 24 hours; call this again for a new one. Free.",
     { render_id: z.string().uuid() },
-    (a) => rest("GET", `/renders/${a.render_id}`),
+    async (a) => {
+      const render = (await rest("GET", `/renders/${a.render_id}`)) as Json;
+      const link = (id: unknown) => (typeof id === "string" ? signedAssetUrl(id, true) : null);
+      return { ...render, files: ((render.outputAssetIds as string[] | undefined) ?? []).map(link), thumbnail: link(render.posterAssetId), captions: link(render.captionsAssetId) };
+    },
     true,
   );
   tool(
     "list_assets",
-    "Files in a project's library: website screenshots, logo, product photos, uploads, AI pictures, voice, music and finished media. Use an asset's id in a scene's media or background. Free.",
+    "Files in a project's library: website screenshots, logo, product photos, uploads, AI pictures, voice, music and finished media. Use an asset's id in a scene's media or background; url opens the file for 24 hours. Free.",
     { project_id: projectId, role: z.string().optional().describe("Comma-separated roles: screenshot, logo, product, photo, background, broll, voice, music, output, poster, captions") },
     async (a) =>
       rows(await rest("GET", `/projects/${await resolveProject(a.project_id)}/assets${a.role ? `?role=${encodeURIComponent(a.role)}` : ""}`)).map((x) =>
-        pick(x, ["id", "role", "kind", "source", "name", "mime", "width", "height", "durationMs", "createdAt"]),
+        ({ ...pick(x, ["id", "role", "kind", "source", "name", "mime", "width", "height", "durationMs", "createdAt"]), url: signedAssetUrl(String(x.id)) }),
       ),
     true,
   );
@@ -254,6 +259,8 @@ export async function registerMcp(app: FastifyInstance) {
       }
       const server = buildServer(app, request.headers.authorization as string);
       const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+      // The transport writes to the raw response, so headers set by plugins (CORS) are handed over first.
+      for (const [name, value] of Object.entries(reply.getHeaders())) if (value !== undefined) reply.raw.setHeader(name, value);
       reply.hijack();
       reply.raw.on("close", () => {
         void transport.close();

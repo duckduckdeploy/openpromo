@@ -338,7 +338,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: "OpenPromo makes scene-based videos with text, pictures, AI voiceover, music and word-by-word captions. It does not make talking avatars, so its reels and promo videos are faceless by design.",
+      body: "OpenPromo makes scene-based videos with text, pictures, AI voiceover, music and word-by-word captions. Most of its videos need nobody on camera; only the on-camera templates show an AI-generated person speaking.",
       href: '/features/ai-reel-generator',
       label: 'See the reel generator',
     },
@@ -1037,7 +1037,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo is an open-source tool that reads your website into a brand profile and turns it into reels, promo videos and tutorials, alongside posts and carousels, on your own YepAPI key.',
+      body: 'OpenPromo is an open-source tool that reads your website into a brand profile and turns it into reels, promo videos and tutorials, alongside posts and carousels, on your own HybridAPI key.',
       href: '/open-source-ai-video-generator',
       label: 'See the open-source video generator',
     },

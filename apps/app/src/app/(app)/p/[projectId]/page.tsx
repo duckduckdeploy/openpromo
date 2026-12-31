@@ -1,12 +1,14 @@
 "use client";
 
-import { type BrandProfile, type SellingPoint, VOICE_TONES } from "@openpromo/shared";
+import { type BrandProfile, mediaRef, type SellingPoint, VOICE_TONES } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { ExternalLink, Plus, Quote, RefreshCw, Trash2, TriangleAlert } from "lucide-react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { ConfirmDialog } from "@/components/confirm-dialog";
 import { ProgressBar, Swatch } from "@/components/media";
+import { MediaPicker } from "@/components/media-picker";
 import { Badge, Button, Card, CardHeader, ErrorNote, Field, Input, PageHeader, Select, Spinner, Textarea } from "@/components/ui";
 import { api } from "@/lib/api";
 import { assetUrl, type Project, useBrandPages, useProject } from "@/lib/hooks";
@@ -103,6 +105,30 @@ function PagesRead({ projectId }: { projectId: string }) {
   );
 }
 
+/** Deletes the project and everything in it, after a confirmation. */
+function DeleteProject({ project }: { project: Project }) {
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const remove = useMutation({
+    mutationFn: () => api(`/projects/${project.id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["projects"] });
+      router.push("/projects");
+    },
+  });
+  return (
+    <div className="mt-6 flex justify-end">
+      <Button variant="danger" onClick={() => setOpen(true)}>
+        <Trash2 className="size-4" aria-hidden /> Delete project
+      </Button>
+      <ConfirmDialog open={open} onClose={() => setOpen(false)} onConfirm={() => remove.mutate()} title={`Delete ${project.name}?`} confirmLabel="Delete project" danger pending={remove.isPending} error={remove.error}>
+        <p>This deletes the brand profile, ideas, creations and every file for {project.domain}, finished videos included. It cannot be undone.</p>
+      </ConfirmDialog>
+    </div>
+  );
+}
+
 export default function BrandPage() {
   const { projectId } = useParams<{ projectId: string }>();
   const project = useProject(projectId);
@@ -173,6 +199,7 @@ export default function BrandPage() {
             Try again
           </Button>
         </Card>
+        <DeleteProject project={p} />
       </>
     );
   }
@@ -362,6 +389,14 @@ export default function BrandPage() {
                   </span>
                 )}
               </div>
+              <MediaPicker
+                projectId={projectId}
+                label="Logo"
+                libraryOnly
+                uploadRole="logo"
+                value={draft.visual.logoAssetId ? mediaRef.parse({ assetId: draft.visual.logoAssetId, fit: "contain" }) : null}
+                onChange={(ref) => set((d) => void (d.visual.logoAssetId = ref?.assetId ?? null))}
+              />
               <div className="grid grid-cols-2 gap-3">
                 {COLOR_ROLES.map(([role, label]) => (
                   <label key={role} className="relative cursor-pointer">
@@ -388,11 +423,11 @@ export default function BrandPage() {
                 </span>
               </div>
               <div className="grid grid-cols-2 gap-3">
-                <Field label="Heading font" hint={draft.visual.fonts.heading.google ? "Google font" : "Not a Google font: a close one is used"}>
-                  <Input value={draft.visual.fonts.heading.family} onChange={(e) => set((d) => void (d.visual.fonts.heading.family = e.target.value))} />
+                <Field label="Heading font" hint={draft.visual.fonts.heading.google ? "From Google Fonts; a close one is used if it has no font by this name" : "Not a Google font: a close one is used"}>
+                  <Input value={draft.visual.fonts.heading.family} onChange={(e) => set((d) => void (d.visual.fonts.heading = { ...d.visual.fonts.heading, family: e.target.value, google: true }))} />
                 </Field>
-                <Field label="Body font" hint={draft.visual.fonts.body.google ? "Google font" : "Not a Google font: a close one is used"}>
-                  <Input value={draft.visual.fonts.body.family} onChange={(e) => set((d) => void (d.visual.fonts.body.family = e.target.value))} />
+                <Field label="Body font" hint={draft.visual.fonts.body.google ? "From Google Fonts; a close one is used if it has no font by this name" : "Not a Google font: a close one is used"}>
+                  <Input value={draft.visual.fonts.body.family} onChange={(e) => set((d) => void (d.visual.fonts.body = { ...d.visual.fonts.body, family: e.target.value, google: true }))} />
                 </Field>
               </div>
               <div className="grid grid-cols-[120px_1fr] gap-3">
@@ -447,6 +482,7 @@ export default function BrandPage() {
         </div>
       )}
       {save.error && <ErrorNote error={save.error} />}
+      <DeleteProject project={p} />
     </>
   );
 }
