@@ -35,8 +35,8 @@ async function check(response: Response, what: string): Promise<Response> {
 }
 
 /**
- * Uploads a file. Files never change once written, so caches may keep them for a year. An SVG can
- * carry scripts, which a CDN would run if someone opened its address: it downloads instead. Pages
+ * Uploads a file. Files never change once written, so browsers may keep them for a year; a CDN keeps
+ * them for a day (s-maxage), so a deleted file is gone from it soon after. An SVG can carry scripts, which a CDN would run if someone opened its address: it downloads instead. Pages
  * still show it as an image.
  */
 export async function putObject(key: string, bytes: Uint8Array, mime: string): Promise<void> {
@@ -46,7 +46,7 @@ export async function putObject(key: string, bytes: Uint8Array, mime: string): P
       body: bytes,
       headers: {
         "content-type": mime,
-        "cache-control": "public, max-age=31536000, immutable",
+        "cache-control": "public, max-age=31536000, s-maxage=86400, immutable",
         ...(mime === "image/svg+xml" ? { "content-disposition": "attachment" } : {}),
       },
     }),
