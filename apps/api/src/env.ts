@@ -33,6 +33,10 @@ const schema = z.object({
   CLIENT_IP_HEADER: orUnset(z.string().regex(/^[a-z0-9-]+$/i).optional()),
   // "false" stops new accounts being made, once everyone who needs one has it.
   ALLOW_SIGNUP: orUnset(z.enum(["true", "false"]).default("true")),
+  // Optional: outgoing email, for password resets. An SMTP address such as
+  // smtps://user:password@smtp.example.com:465, and the sender.
+  SMTP_URL: orUnset(z.string().regex(/^smtps?:\/\//, "SMTP_URL must start with smtp:// or smtps://").optional()),
+  EMAIL_FROM: orUnset(z.string().min(3).optional()),
   // Where generated and uploaded files are kept: a folder (a Docker volume in production).
   MEDIA_DIR: z.string().min(1).default("./data/media"),
   // Renders at once (Chromium + FFmpeg are CPU and memory heavy), and AI media jobs at once in each render.

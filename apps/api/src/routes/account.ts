@@ -5,6 +5,7 @@ import { z } from "zod";
 import { dataDb, db, schema } from "../db";
 import { requireSessionUser, requireUser } from "../lib/context";
 import { encrypt, newApiKey } from "../lib/crypto";
+import { canSendMail } from "../lib/mail";
 import { deleteProjectFiles } from "../lib/media-store";
 import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
 import { fixedWindow } from "../lib/visitor";
@@ -23,6 +24,9 @@ async function settingsFor(userId: string) {
 }
 
 export async function accountRoutes(app: FastifyInstance) {
+  // What the signed-out pages need to know about this install.
+  app.get("/auth-options", async () => ({ ok: true, data: { passwordReset: canSendMail } }));
+
   app.get("/me", async (request) => {
     const user = await requireUser(request);
     return {

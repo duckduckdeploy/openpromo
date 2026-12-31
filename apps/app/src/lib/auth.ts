@@ -1,3 +1,4 @@
+import { useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 
 export type Me = {
@@ -12,6 +13,14 @@ export const signIn = (email: string, password: string) =>
 
 export const signUp = (name: string, email: string, password: string) =>
   api("/auth/sign-up/email", { method: "POST", body: { name, email, password } });
+
+/** Whether this install can email password reset links. */
+export const useAuthOptions = () =>
+  useQuery({ queryKey: ["auth-options"], queryFn: () => api<{ passwordReset: boolean }>("/auth-options"), staleTime: 60_000 });
+
+export const requestPasswordReset = (email: string) => api("/auth/request-password-reset", { method: "POST", body: { email } });
+
+export const resetPassword = (token: string, newPassword: string) => api("/auth/reset-password", { method: "POST", body: { token, newPassword } });
 
 /** Also signs out every other browser. */
 export const changePassword = (currentPassword: string, newPassword: string) =>
