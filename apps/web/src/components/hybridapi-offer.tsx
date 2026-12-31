@@ -1,16 +1,16 @@
 import Link from 'next/link';
 import { ArrowUpRight } from 'lucide-react';
 import { creditExamples } from '@/content/pricing';
-import { YEPAPI_URL } from '@/lib/site';
+import { HYBRIDAPI_URL } from '@/lib/site';
 import { ButtonLink } from './button';
 
 const steps = [
-  { title: 'Sign up at YepAPI', body: 'New accounts get $5 in free credit, for a limited time.' },
-  { title: 'Copy your API key', body: 'It is on your YepAPI dashboard once you sign in.' },
+  { title: 'Sign up at HybridAPI', body: 'Top up from $5: AI models unlock with your first top-up.' },
+  { title: 'Copy your API key', body: 'It is on your HybridAPI dashboard once you sign in.' },
   { title: 'Paste it into OpenPromo', body: 'In Settings. Set a monthly spending limit there too.' },
 ];
 
-interface YepapiOfferProps {
+interface HybridapiOfferProps {
   /** Show what $5 covers (on the pricing page). */
   examples?: boolean;
   /** The band it sits in; pick one that differs from its neighbours. */
@@ -18,22 +18,22 @@ interface YepapiOfferProps {
 }
 
 /**
- * The one place a page talks about YepAPI, which runs the AI work: a plain note on how to get a key,
- * with YepAPI's limited-time $5 sign-up credit. Use it once, only on pages about the tools or setup.
+ * The one place a page talks about HybridAPI, which runs the AI work: a plain note on how to get a key,
+ * what a first top-up unlocks, and HybridAPI's $5 sign-up credit. Use it once, only on pages about the tools or setup.
  * Never in heroes, taglines or CTA bands.
  */
-export function YepapiOffer({ examples = false, tone = 'white' }: YepapiOfferProps) {
+export function HybridapiOffer({ examples = false, tone = 'white' }: HybridapiOfferProps) {
   return (
     <section id="free-credit" aria-labelledby="credit-title" className={`band-${tone} scroll-mt-20 border-y border-line`}>
       <div className="container-page py-20 md:py-24">
         <div className="mx-auto max-w-3xl text-center">
           <p className="eyebrow">Your AI key</p>
           <h2 id="credit-title" className="text-title mt-4">
-            Start with $5 of free AI credit
+            Bring your own key, from $5
           </h2>
           <p className="text-lede mx-auto mt-5">
-            The AI work in OpenPromo (reading your site, writing, voices, music and AI pictures) runs on your own YepAPI key.
-            Sign up at YepAPI and get $5 in free credit, for a limited time. That is enough to try every tool.
+            The AI work in OpenPromo (reading your site, writing, voices, music and AI pictures) runs on your own HybridAPI key.
+            Sign up at HybridAPI and top up from $5, which is enough to try every tool. Most new accounts also get $5 in free credit.
           </p>
         </div>
 
@@ -49,7 +49,7 @@ export function YepapiOffer({ examples = false, tone = 'white' }: YepapiOfferPro
 
         {examples ? (
           <div className="mx-auto mt-12 max-w-4xl">
-            <h3 className="text-heading text-center">What $5 of free credit covers</h3>
+            <h3 className="text-heading text-center">What $5 covers</h3>
             <ul className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-3">
               {creditExamples.map((example) => (
                 <li key={example.what} className="card-night card p-6 text-center">
@@ -64,8 +64,8 @@ export function YepapiOffer({ examples = false, tone = 'white' }: YepapiOfferPro
         ) : null}
 
         <div className="mt-10 flex flex-col items-center justify-center gap-3 sm:flex-row">
-          <ButtonLink href={YEPAPI_URL} size="lg">
-            Sign up at YepAPI
+          <ButtonLink href={HYBRIDAPI_URL} size="lg">
+            Sign up at HybridAPI
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </ButtonLink>
           <ButtonLink href="/docs/getting-started" variant="secondary" size="lg">
@@ -73,7 +73,8 @@ export function YepapiOffer({ examples = false, tone = 'white' }: YepapiOfferPro
           </ButtonLink>
         </div>
         <p className="mx-auto mt-6 max-w-2xl text-center text-sm text-faint">
-          The free credit is YepAPI’s limited-time offer and may end. After it, you pay YepAPI per use at its price. OpenPromo
+          AI models unlock with your first top-up. The free credit is HybridAPI’s offer, lasts 45 days and may end. You pay HybridAPI
+          per use at its price. OpenPromo
           logs every call with its cost, and a monthly limit caps what you spend.{' '}
           {examples ? null : (
             <Link href="/pricing" className="underline underline-offset-4 hover:text-ink">

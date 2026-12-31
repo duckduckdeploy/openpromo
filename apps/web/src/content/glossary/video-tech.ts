@@ -376,7 +376,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo uses AI text to speech for narration in reels, promo videos and tutorials, billed per scene through your own YepAPI key. Unchanged voice lines are reused on re-render.',
+      body: 'OpenPromo uses AI text to speech for narration in reels, promo videos and tutorials, billed per scene through your own HybridAPI key. Unchanged voice lines are reused on re-render.',
       href: '/docs/costs-and-limits',
       label: 'See costs and limits',
     },
@@ -626,7 +626,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo can add an AI-generated music bed under reels and videos, billed per video through your YepAPI key. You can turn music off.',
+      body: 'OpenPromo can add an AI-generated music bed under reels and videos, billed per video through your HybridAPI key. You can turn music off.',
       href: '/features/ai-reel-generator',
       label: 'See the reel generator',
     },

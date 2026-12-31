@@ -51,7 +51,7 @@ export const control: { icon: LucideIcon; title: string; body: string }[] = [
   {
     icon: ShieldCheck,
     title: 'No surprise bills',
-    body: 'AI calls go to your own YepAPI key. Every call is logged with its price, and a monthly limit refuses any call that would cross it.',
+    body: 'AI calls go to your own HybridAPI key. Every call is logged with its price, and a monthly limit refuses any call that would cross it.',
   },
   {
     icon: Bot,
@@ -76,7 +76,7 @@ export const homeFaqs: Faq[] = [
   {
     question: 'Is it one of the free AI tools for marketing?',
     answer: [
-      'The software is free: open source under the MIT license, and free to self-host. The hosted app costs nothing today. AI work runs on your own YepAPI key, so you pay YepAPI only for what you use. See [pricing](/pricing).',
+      'The software is free: open source under the MIT license, and free to self-host. The hosted app costs nothing today. AI work runs on your own HybridAPI key, so you pay HybridAPI only for what you use. See [pricing](/pricing).',
     ],
   },
   {

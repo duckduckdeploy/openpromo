@@ -36,15 +36,15 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.32.1
         version: 1.32.2(zod@4.6.7)
+      '@openpromo/hybridapi':
+        specifier: workspace:*
+        version: link:../../packages/hybridapi
       '@openpromo/render':
         specifier: workspace:*
         version: link:../../packages/render
       '@openpromo/shared':
         specifier: workspace:*
         version: link:../../packages/shared
-      '@openpromo/yepapi':
-        specifier: workspace:*
-        version: link:../../packages/yepapi
       aws4fetch:
         specifier: ^1.0.20
         version: 1.0.20
@@ -196,6 +196,21 @@ importers:
         specifier: ^7.0.2
         version: 7.0.2
 
+  packages/hybridapi:
+    devDependencies:
+      '@types/node':
+        specifier: ^26
+        version: 26.6.5
+      typescript:
+        specifier: ^7.0.2
+        version: 7.0.2
+      vite:
+        specifier: ^8.3.7
+        version: 8.4.6(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
+      vitest:
+        specifier: ^5.0.4
+        version: 5.0.4(@opentelemetry/api@1.10.0)(@types/node@26.6.5)(vite@8.4.6(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
+
   packages/render:
     dependencies:
       '@openpromo/shared':
@@ -220,21 +235,6 @@ importers:
       zod:
         specifier: ^4.6.7
         version: 4.6.7
-    devDependencies:
-      '@types/node':
-        specifier: ^26
-        version: 26.6.5
-      typescript:
-        specifier: ^7.0.2
-        version: 7.0.2
-      vite:
-        specifier: ^8.3.7
-        version: 8.4.6(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15)
-      vitest:
-        specifier: ^5.0.4
-        version: 5.0.4(@opentelemetry/api@1.10.0)(@types/node@26.6.5)(vite@8.4.6(@types/node@26.6.5)(esbuild@0.28.2)(jiti@2.7.0)(tsx@4.23.15))
-
-  packages/yepapi:
     devDependencies:
       '@types/node':
         specifier: ^26

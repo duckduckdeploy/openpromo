@@ -1,6 +1,6 @@
 import { CAPTION_PRESET_KEYS, creationSpec, getTemplate, mediaRef, type BrandProfile, type CaptionPreset, type CreationSpec, type MediaRef } from "@openpromo/shared";
-import { estimateMediaUsd } from "@openpromo/yepapi";
-import type { YepApi } from "@openpromo/yepapi";
+import { estimateMediaUsd } from "@openpromo/hybridapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, TEXT_MODELS } from "../lib/ai";
 import { NARRATOR_VOICES } from "./template-writer";
@@ -128,11 +128,11 @@ function remake(ref: MediaRef, change: { visual?: string; motion?: string; newFr
 }
 
 export async function chatEdit(
-  yep: YepApi,
+  hybrid: HybridApi,
   input: { brand: BrandProfile; spec: CreationSpec; message: string; history: ChatTurn[] },
 ): Promise<{ reply: string; spec: CreationSpec; changes: string[]; estimateUsd: number; costUsd: number }> {
   const history = input.history.slice(-8).map((t) => `${t.role === "user" ? "User" : "You"}: ${t.text}`).join("\n");
-  const { data, costUsd } = await chatJson(yep, {
+  const { data, costUsd } = await chatJson(hybrid, {
     model: TEXT_MODELS.write,
     system: `You edit a promo creation (a post, reel or video) for ${input.brand.identity.name} from the user's chat messages. Make exactly the changes asked for, and nothing else. Keep facts from the brand: never invent prices, claims or reviews. Describe pictures concretely, without text or logos in them. A scene with ownPicture shows the user's own file, which you cannot redraw: say so and suggest picking another in the editor. If the request is unclear, make no edits and ask one short question in reply.`,
     user: `The creation now:\n${specSummary(input.spec)}\n\n${history ? `Conversation so far:\n${history}\n\n` : ""}User: ${input.message}`,

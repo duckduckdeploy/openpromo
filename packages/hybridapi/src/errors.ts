@@ -1,5 +1,5 @@
-/** Codes documented by YepAPI. */
-export type YepApiServerErrorCode =
+/** Codes documented by HybridAPI. */
+export type HybridApiServerErrorCode =
   | 'INVALID_API_KEY'
   | 'REVOKED_API_KEY'
   | 'NO_CREDITS'
@@ -15,11 +15,11 @@ export type YepApiServerErrorCode =
   | 'INTERNAL_ERROR';
 
 /** Codes produced by this client when there is no usable server response. */
-export type YepApiClientErrorCode = 'NETWORK_ERROR' | 'TIMEOUT' | 'ABORTED' | 'INVALID_RESPONSE';
+export type HybridApiClientErrorCode = 'NETWORK_ERROR' | 'TIMEOUT' | 'ABORTED' | 'INVALID_RESPONSE';
 
-export type YepApiErrorCode = YepApiServerErrorCode | YepApiClientErrorCode | (string & {});
+export type HybridApiErrorCode = HybridApiServerErrorCode | HybridApiClientErrorCode | (string & {});
 
-export type YepApiErrorKind =
+export type HybridApiErrorKind =
   | 'invalid_key'
   | 'account_frozen'
   | 'insufficient_balance'
@@ -33,23 +33,23 @@ export type YepApiErrorKind =
   | 'invalid_response'
   | 'unknown';
 
-export interface YepApiErrorInit {
+export interface HybridApiErrorInit {
   /** HTTP status; 0 when no response was received. */
   status: number;
-  code: YepApiErrorCode;
+  code: HybridApiErrorCode;
   endpoint: string;
   requestId?: string;
   upstream?: { status?: number; message?: string };
   retryAfterMs?: number;
   attempts?: number;
-  /** False when the connection failed before the request could reach YepAPI. */
+  /** False when the connection failed before the request could reach HybridAPI. */
   requestSent?: boolean;
   cause?: unknown;
 }
 
-export class YepApiError extends Error {
+export class HybridApiError extends Error {
   readonly status: number;
-  readonly code: YepApiErrorCode;
+  readonly code: HybridApiErrorCode;
   readonly endpoint: string;
   /** `request_id` / `x-request-id`, for support and the dashboard's API logs. */
   readonly requestId?: string;
@@ -57,7 +57,7 @@ export class YepApiError extends Error {
   readonly upstream?: { status?: number; message?: string };
   readonly retryAfterMs?: number;
   /**
-   * False when the request never reached YepAPI (connection refused, DNS, unreachable, or the
+   * False when the request never reached HybridAPI (connection refused, DNS, unreachable, or the
    * caller aborted between attempts), so nothing can have been billed. Undefined when that
    * cannot be known.
    */
@@ -65,9 +65,9 @@ export class YepApiError extends Error {
   /** Number of HTTP attempts made, retries included. */
   attempts: number;
 
-  constructor(message: string, init: YepApiErrorInit) {
+  constructor(message: string, init: HybridApiErrorInit) {
     super(message, init.cause === undefined ? undefined : { cause: init.cause });
-    this.name = 'YepApiError';
+    this.name = 'HybridApiError';
     this.status = init.status;
     this.code = init.code;
     this.endpoint = init.endpoint;
@@ -86,7 +86,7 @@ export class YepApiError extends Error {
   }
 
   /**
-   * 403 `ACCOUNT_FROZEN`: account frozen pending a billing review. A bare 403 without a YepAPI
+   * 403 `ACCOUNT_FROZEN`: account frozen pending a billing review. A bare 403 without a HybridAPI
    * error envelope (for example a Cloudflare/WAF HTML page, code `HTTP_403`) does not count.
    */
   get isAccountFrozen(): boolean {
@@ -143,13 +143,13 @@ export class YepApiError extends Error {
    * True when retrying a paid call cannot bill twice: a 429 (refused before any work) or a
    * connection that failed before the request was sent. A 5xx or a connection lost mid-call
    * may have been billed already, so paid calls are not retried on those. AI_UPSTREAM_ERROR is the
-   * exception: the model provider failed before answering, and YepAPI only bills completed calls.
+   * exception: the model provider failed before answering, and HybridAPI only bills completed calls.
    */
   get isRetryableWhenBilled(): boolean {
     return this.isRateLimited || (this.isNetworkError && this.requestSent === false) || this.code === 'AI_UPSTREAM_ERROR';
   }
 
-  get kind(): YepApiErrorKind {
+  get kind(): HybridApiErrorKind {
     if (this.isAborted) return 'aborted';
     if (this.isTimeout) return 'timeout';
     if (this.isNetworkError) return 'network';
@@ -165,6 +165,6 @@ export class YepApiError extends Error {
   }
 }
 
-export function isYepApiError(value: unknown): value is YepApiError {
-  return value instanceof YepApiError;
+export function isHybridApiError(value: unknown): value is HybridApiError {
+  return value instanceof HybridApiError;
 }

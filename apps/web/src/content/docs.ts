@@ -26,7 +26,7 @@ export const docPages: DocPage[] = [
     h1: 'Getting started with OpenPromo',
     seoTitle: 'Getting Started: Your First Brand Profile',
     description:
-      'Get started with OpenPromo: add your YepAPI key, set a spending limit, add your website, check the brand profile and make your first post or reel.',
+      'Get started with OpenPromo: add your HybridAPI key, set a spending limit, add your website, check the brand profile and make your first post or reel.',
     section: 'Start here',
   },
   {
@@ -44,7 +44,7 @@ export const docPages: DocPage[] = [
     h1: 'Costs, caching and spending limits',
     seoTitle: 'AI Costs, Caching and Spending Limits',
     description:
-      'What each action costs on your YepAPI key, what is cached so you do not pay twice, where to see your usage and how the monthly spending limit works.',
+      'What each action costs on your HybridAPI key, what is cached so you do not pay twice, where to see your usage and how the monthly spending limit works.',
     section: 'Start here',
   },
   {
@@ -89,7 +89,7 @@ export const docPages: DocPage[] = [
     h1: 'Errors and troubleshooting',
     seoTitle: 'Errors and Troubleshooting',
     description:
-      'OpenPromo error codes and what to do about them: missing or rejected YepAPI keys, the spending limit, brand profiles that are not ready and failed renders.',
+      'OpenPromo error codes and what to do about them: missing or rejected HybridAPI keys, the spending limit, brand profiles that are not ready and failed renders.',
     section: 'Reference',
   },
 ];

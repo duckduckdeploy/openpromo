@@ -4,7 +4,7 @@ import { env } from "./env";
 import { auth } from "./lib/auth";
 import { toHeaders } from "./lib/context";
 import { AppError, isInvalidInput } from "./lib/errors";
-import { toAppError } from "./lib/yep";
+import { toAppError } from "./lib/hybridapi";
 import { registerMcp } from "./mcp/server";
 import { accountRoutes } from "./routes/account";
 import { oauthPublicRoutes, oauthSessionRoutes } from "./routes/oauth";

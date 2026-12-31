@@ -41,7 +41,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     { name: "openpromo", version: "0.1.0" },
     {
       instructions:
-        "OpenPromo makes on-brand promo media (social images, carousels, reels, promo and tutorial videos) for the user's businesses. Each project is a website with a brand profile that every tool builds from. Paid tools spend the user's own YepAPI credits: state the price before you run them. Start with list_projects, then read the brand with get_brand.",
+        "OpenPromo makes on-brand promo media (social images, carousels, reels, promo and tutorial videos) for the user's businesses. Each project is a website with a brand profile that every tool builds from. Paid tools spend the user's own HybridAPI credits: state the price before you run them. Start with list_projects, then read the brand with get_brand.",
     },
   );
 
@@ -70,11 +70,11 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   }
 
   // ── Account ─────────────────────────────────────────────────────────────
-  tool("whoami", "The signed-in user and whether a YepAPI key is connected. Free.", {}, () => rest("GET", "/me"), true);
-  tool("get_balance", "Remaining YepAPI balance, and this month's spend and limit. Free.", {}, () => rest("GET", "/balance"), true);
+  tool("whoami", "The signed-in user and whether a HybridAPI key is connected. Free.", {}, () => rest("GET", "/me"), true);
+  tool("get_balance", "Remaining HybridAPI balance, and this month's spend and limit. Free.", {}, () => rest("GET", "/balance"), true);
   tool(
     "get_usage",
-    "What OpenPromo has spent with the user's YepAPI key this month, by feature and by day, with the 10 latest calls. Free.",
+    "What OpenPromo has spent with the user's HybridAPI key this month, by feature and by day, with the 10 latest calls. Free.",
     {},
     async () => {
       const usage = (await rest("GET", "/usage")) as Json;
@@ -87,7 +87,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   tool("list_projects", "The user's projects: one per website, with whether its brand profile is ready. Free.", {}, () => rest("GET", "/projects"), true);
   tool(
     "create_project",
-    "Add a website as a project. OpenPromo reads the site in the background (about a minute, roughly $0.10 of YepAPI credit) and builds the brand profile every tool uses. Poll get_brand until status is ready.",
+    "Add a website as a project. OpenPromo reads the site in the background (about a minute, roughly $0.10 of HybridAPI credit) and builds the brand profile every tool uses. Poll get_brand until status is ready.",
     { url: z.string().min(3).describe("The website, e.g. acme.com"), name: z.string().max(120).optional() },
     (a) => rest("POST", "/projects", { url: a.url, name: a.name }),
   );

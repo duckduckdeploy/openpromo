@@ -1,5 +1,5 @@
-import type { YepApi } from './client';
-import { YepApiError } from './errors';
+import type { HybridApi } from './client';
+import { HybridApiError } from './errors';
 import { checkMediaRequest } from './media-models';
 import type { MediaData, MediaQueueParams, MediaStatusData } from './types/media';
 
@@ -46,17 +46,17 @@ function decode(media: MediaData): { mimeType: string; bytes: Uint8Array } {
  * Runs one media job to the end: checks the request against the model's known options, submits
  * it (or resumes `jobId`), polls until it completes and returns the decoded file.
  *
- * A failed job comes back from YepAPI as HTTP 200 with `status: "failed"`; it is thrown here as
- * a `YepApiError` with code `MEDIA_JOB_FAILED` (status 502) and is not billed.
+ * A failed job comes back from HybridAPI as HTTP 200 with `status: "failed"`; it is thrown here as
+ * a `HybridApiError` with code `MEDIA_JOB_FAILED` (status 502) and is not billed.
  */
-export async function runMediaJob(yep: YepApi, request: MediaQueueParams, options: RunMediaJobOptions = {}): Promise<MediaJobResult> {
+export async function runMediaJob(hybrid: HybridApi, request: MediaQueueParams, options: RunMediaJobOptions = {}): Promise<MediaJobResult> {
   let jobId = options.jobId;
   if (!jobId) {
     const problems = checkMediaRequest(request.model, { options: request.options, hasImage: Boolean(request.imageData) });
     if (problems.length) {
-      throw new YepApiError(problems.join('; '), { code: 'VALIDATION_ERROR', status: 400, endpoint: '/v1/media/queue', requestSent: false });
+      throw new HybridApiError(problems.join('; '), { code: 'VALIDATION_ERROR', status: 400, endpoint: '/v1/media/queue', requestSent: false });
     }
-    const submitted = await yep.media.queue(request, { signal: options.signal });
+    const submitted = await hybrid.media.queue(request, { signal: options.signal });
     jobId = submitted.data.jobId;
     await options.onSubmitted?.(jobId);
   }
@@ -67,22 +67,22 @@ export async function runMediaJob(yep: YepApi, request: MediaQueueParams, option
   for (;;) {
     let data: MediaStatusData;
     try {
-      ({ data } = await yep.media.status(jobId, { signal: options.signal }));
+      ({ data } = await hybrid.media.status(jobId, { signal: options.signal }));
       failures = 0;
     } catch (error) {
       // Polling is free and the job keeps running upstream, so a status outage (5xx, network,
       // 429, a slow answer) is waited out until the deadline instead of failing the whole render.
-      if (!(error instanceof YepApiError) || !(error.isRetryable || error.isTimeout) || Date.now() > deadline) throw error;
+      if (!(error instanceof HybridApiError) || !(error.isRetryable || error.isTimeout) || Date.now() > deadline) throw error;
       failures++;
       await sleep(Math.min(30_000, pollMs * 2 ** Math.min(failures, 4)), options.signal);
       continue;
     }
     if (data.status === 'completed') return toResult(jobId, data);
     if (data.status === 'failed') {
-      throw new YepApiError(data.error || 'The media job failed', { code: 'MEDIA_JOB_FAILED', status: 502, endpoint: '/v1/media/status' });
+      throw new HybridApiError(data.error || 'The media job failed', { code: 'MEDIA_JOB_FAILED', status: 502, endpoint: '/v1/media/status' });
     }
     if (Date.now() > deadline) {
-      throw new YepApiError(`Media job ${jobId} did not finish in time`, { code: 'TIMEOUT', status: 0, endpoint: '/v1/media/status' });
+      throw new HybridApiError(`Media job ${jobId} did not finish in time`, { code: 'TIMEOUT', status: 0, endpoint: '/v1/media/status' });
     }
     await sleep(pollMs, options.signal);
   }

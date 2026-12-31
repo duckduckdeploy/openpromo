@@ -20,7 +20,7 @@ const auth = `curl ${API}/me \\
 const envelope = `// Success
 { "ok": true, "data": { ... } }
 
-// Success of a paid call: what it cost on your YepAPI key
+// Success of a paid call: what it cost on your HybridAPI key
 { "ok": true, "data": { ... }, "costUsd": 0.04 }
 
 // Error
@@ -71,7 +71,7 @@ export default function RestApiPage() {
       </p>
       <CodeBlock label="Terminal" code={auth} />
       <p>
-        A few account settings can only be changed from the dashboard while signed in: your YepAPI key, the spending limit and
+        A few account settings can only be changed from the dashboard while signed in: your HybridAPI key, the spending limit and
         creating or deleting API keys. With an API key, those routes answer <code>403 forbidden</code>.
       </p>
 
@@ -91,8 +91,8 @@ export default function RestApiPage() {
         head={['Route', 'What it does']}
         mono={[0]}
         rows={[
-          ['GET /api/me', 'You, whether a YepAPI key is connected, your spending limit, and this install’s MCP and docs addresses.'],
-          ['GET /api/balance', 'Your remaining YepAPI balance, with this month’s spend, paid calls and limit. Free.'],
+          ['GET /api/me', 'You, whether a HybridAPI key is connected, your spending limit, and this install’s MCP and docs addresses.'],
+          ['GET /api/balance', 'Your remaining HybridAPI balance, with this month’s spend, paid calls and limit. Free.'],
           ['GET /api/usage', 'This month’s spend: total, by feature, by day, and the 50 latest calls.'],
           ['GET /api/api-keys', 'Your API keys: name, prefix, last used. Never the key itself.'],
           [
@@ -103,12 +103,12 @@ export default function RestApiPage() {
           ],
           ['DELETE /api/api-keys/:id', 'Revoke a key. Dashboard only.'],
           [
-            'PUT /api/settings/yepapi-key',
+            'PUT /api/settings/hybridapi-key',
             <span key="y">
-              Save your YepAPI key after checking it. Body: {code('{ "apiKey": string }')}. Dashboard only.
+              Save your HybridAPI key after checking it. Body: {code('{ "apiKey": string }')}. Dashboard only.
             </span>,
           ],
-          ['DELETE /api/settings/yepapi-key', 'Remove your YepAPI key. Dashboard only.'],
+          ['DELETE /api/settings/hybridapi-key', 'Remove your HybridAPI key. Dashboard only.'],
           [
             'PUT /api/settings/budget',
             <span key="b">
@@ -134,7 +134,7 @@ export default function RestApiPage() {
           [
             'POST /api/projects',
             <span key="p">
-              Add a website and start reading it. Body: {code('{ "url": string, "name"?: string }')}. Needs a YepAPI key. Answers{' '}
+              Add a website and start reading it. Body: {code('{ "url": string, "name"?: string }')}. Needs a HybridAPI key. Answers{' '}
               <code>201</code> with <code>brandStatus: &quot;ingesting&quot;</code>. Costs about $0.05 – $0.15.
             </span>,
           ],
@@ -299,7 +299,7 @@ export default function RestApiPage() {
 
       <Callout tone="cost" title="Spending through the API">
         <p>
-          API calls spend from the same YepAPI key and count toward the same monthly limit as the dashboard. A paid call that
+          API calls spend from the same HybridAPI key and count toward the same monthly limit as the dashboard. A paid call that
           would cross the limit answers <code>402 budget_reached</code> and spends nothing.
         </p>
       </Callout>

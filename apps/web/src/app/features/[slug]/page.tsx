@@ -11,7 +11,7 @@ import { RelatedTerms } from '@/components/related-terms';
 import { JsonLd } from '@/components/json-ld';
 import { PriceTable } from '@/components/price-table';
 import { StatusNote } from '@/components/section';
-import { YepapiOffer } from '@/components/yepapi-offer';
+import { HybridapiOffer } from '@/components/hybridapi-offer';
 import { features, getFeature } from '@/content/features';
 import { pageMeta } from '@/lib/metadata';
 import { breadcrumbList, faqPage } from '@/lib/schema';
@@ -184,7 +184,7 @@ export default async function FeaturePage({ params }: FeaturePageProps) {
               {feature.costsTitle}
             </h2>
             <p className="mt-6 text-xl leading-relaxed text-pretty text-muted">
-              OpenPromo charges nothing. AI calls are billed to your own YepAPI key at YepAPI’s prices, shown here at the time of
+              OpenPromo charges nothing. AI calls are billed to your own HybridAPI key at HybridAPI’s prices, shown here at the time of
               writing. Settings and usage lists every call with its cost.
             </p>
           </div>
@@ -204,7 +204,7 @@ export default async function FeaturePage({ params }: FeaturePageProps) {
           </div>
         </section>
 
-        <YepapiOffer />
+        <HybridapiOffer />
 
         {/* FAQ */}
         <section aria-labelledby="faq-title" className="band-white border-b border-line">

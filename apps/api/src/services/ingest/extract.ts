@@ -1,5 +1,5 @@
 import { VOICE_TONES } from "@openpromo/shared";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, imagePart, TEXT_MODELS, type ContentPart } from "../../lib/ai";
 
@@ -62,7 +62,7 @@ export type PageText = { url: string; title: string | null; markdown: string };
 
 /** Asks the reading model for the profile's text fields, from the pages and a homepage screenshot. */
 export async function extractBrand(
-  yep: YepApi,
+  hybrid: HybridApi,
   input: { pages: PageText[]; screenshot?: { mimeType: string; bytes: Buffer }; hints: string },
 ): Promise<{ data: ExtractedBrand; costUsd: number }> {
   // About 60k characters of page text keeps the call fast and cheap; the homepage gets the most room.
@@ -71,7 +71,7 @@ export async function extractBrand(
   const text = input.pages.map((p, i) => `=== PAGE ${p.url}\nTitle: ${p.title ?? ""}\n${p.markdown.slice(0, share(i))}`).join("\n\n");
   const user: ContentPart[] = [{ type: "text", text: `${input.hints}\n\n${text}` }];
   if (input.screenshot) user.push(imagePart(input.screenshot.mimeType, input.screenshot.bytes));
-  return chatJson(yep, { model: TEXT_MODELS.read, system: SYSTEM, user, schema: extractedBrand, name: "brand_profile", temperature: 0.2 });
+  return chatJson(hybrid, { model: TEXT_MODELS.read, system: SYSTEM, user, schema: extractedBrand, name: "brand_profile", temperature: 0.2 });
 }
 
 const normaliseText = (s: string) =>

@@ -4,7 +4,7 @@ export interface PriceRow {
   action: string;
   /** What one call returns or covers. */
   unit: string;
-  /** YepAPI's price at the time of writing. */
+  /** HybridAPI's price at the time of writing. */
   price: string;
   /** The feature page this action belongs to. */
   href?: string;
@@ -29,7 +29,7 @@ export interface CreditExample {
   detail: string;
 }
 
-/** What $5 of YepAPI credit covers. Each line is an alternative, not a bundle. */
+/** What $5 on HybridAPI covers. Each line is an alternative, not a bundle. */
 export const creditExamples: CreditExample[] = [
   { amount: '30+', what: 'websites read', detail: 'at $0.05 – $0.15 each' },
   { amount: '60+', what: 'posts or batches of ideas written', detail: 'at $0.02 – $0.08 each' },
@@ -46,7 +46,7 @@ export const pricingFaqs: Faq[] = [
     question: 'Is OpenPromo free?',
     answer: [
       'The software is open source under the MIT license and free to self-host. The hosted app at openpromo.gg costs nothing today, and every feature is unlimited.',
-      'The AI work (reading your website, writing, voices, music and AI pictures) runs on your own YepAPI key. You pay YepAPI per use. OpenPromo adds nothing on top.',
+      'The AI work (reading your website, writing, voices, music and AI pictures) runs on your own HybridAPI key. You pay HybridAPI per use. OpenPromo adds nothing on top.',
     ],
   },
   {
@@ -63,7 +63,7 @@ export const pricingFaqs: Faq[] = [
   {
     question: 'Who do I pay for AI usage?',
     answer: [
-      'YepAPI, directly. You add your own key in Settings, and each AI call is billed to it at YepAPI’s price. OpenPromo never handles that payment.',
+      'HybridAPI, directly. You add your own key in Settings, and each AI call is billed to it at HybridAPI’s price. OpenPromo never handles that payment.',
     ],
   },
   {

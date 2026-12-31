@@ -1,4 +1,4 @@
-/** Inline media, the only way YepAPI accepts or returns files: raw base64, no `data:` prefix. */
+/** Inline media, the only way HybridAPI accepts or returns files: raw base64, no `data:` prefix. */
 export interface MediaData {
   mimeType: string;
   base64: string;

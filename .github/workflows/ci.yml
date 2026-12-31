@@ -26,7 +26,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
-      # In-memory Postgres and a stand-in for YepAPI: no services or secrets needed.
+      # In-memory Postgres and a stand-in for HybridAPI: no services or secrets needed.
       - run: pnpm test
 
   docker:

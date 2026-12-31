@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getApp, readyUser, signUp, YEP_KEY } from "./client";
+import { getApp, readyUser, signUp, HYBRID_KEY } from "./client";
 import { harness } from "./harness";
 
 let id = 0;

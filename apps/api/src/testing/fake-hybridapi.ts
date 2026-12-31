@@ -1,12 +1,12 @@
 /**
- * Development and test stand-in for YepAPI. Answers in the documented response shapes with
+ * Development and test stand-in for HybridAPI. Answers in the documented response shapes with
  * made-up content, so the app can be run and tested without a key or credits:
  *  - chat with a JSON schema gets JSON shaped by that schema (a schema-driven sample)
  *  - scrape returns a small page, screenshot a plain PNG
  *  - media jobs complete after one poll with real files: a coloured PNG at the requested aspect
  *    ratio, or silent MP3 / blank MP4 of a plausible length made with ffmpeg
  *
- * Any key starting with "yep_sk_" is accepted. Tests can read `requests` and queue `failures`.
+ * Any key starting with "ha_sk_" (or the older "yep_sk_") is accepted. Tests can read `requests` and queue `failures`.
  */
 import { randomUUID } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
@@ -73,7 +73,7 @@ async function fakeImage(prompt: string, ratio?: string): Promise<{ mimeType: st
 }
 
 async function fakeFile(args: string[], ext: string, mimeType: string): Promise<{ mimeType: string; base64: string }> {
-  const dir = await mkdtemp(path.join(tmpdir(), "fake-yep-"));
+  const dir = await mkdtemp(path.join(tmpdir(), "fake-hybrid-"));
   const out = path.join(dir, `out.${ext}`);
   try {
     await ffmpeg([...args, "-y", out]);
@@ -136,7 +136,7 @@ function handle(pathname: string, body: any): unknown {
   }
 }
 
-export type FakeYepApi = {
+export type FakeHybridApi = {
   server: Server;
   url: string;
   /** Every authenticated request, in order. */
@@ -149,10 +149,10 @@ export type FakeYepApi = {
   close(): Promise<void>;
 };
 
-export async function startFakeYepApi(port = 0): Promise<FakeYepApi> {
-  const requests: FakeYepApi["requests"] = [];
-  const failures: FakeYepApi["failures"] = new Map();
-  const jobs: FakeYepApi["jobs"] = new Map();
+export async function startFakeHybridApi(port = 0): Promise<FakeHybridApi> {
+  const requests: FakeHybridApi["requests"] = [];
+  const failures: FakeHybridApi["failures"] = new Map();
+  const jobs: FakeHybridApi["jobs"] = new Map();
   let failNext: string | undefined;
 
   const server = createServer((req, res) => {
@@ -161,7 +161,7 @@ export async function startFakeYepApi(port = 0): Promise<FakeYepApi> {
       res.end(JSON.stringify(payload));
     };
     const key = req.headers["x-api-key"];
-    if (typeof key !== "string" || !key.startsWith("yep_sk_")) return send(401, { ok: false, error: { code: "INVALID_API_KEY", message: "Invalid API key" } });
+    if (typeof key !== "string" || !/^(ha|yep)_sk_/.test(key)) return send(401, { ok: false, error: { code: "INVALID_API_KEY", message: "Invalid API key" } });
     const pathname = (req.url ?? "").split("?")[0] ?? "";
     const queued = (name: string) => {
       const failure = failures.get(name)?.shift();

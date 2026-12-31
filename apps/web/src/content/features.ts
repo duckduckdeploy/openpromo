@@ -21,7 +21,7 @@ export interface FeatureCost {
   action: string;
   /** What one call returns or covers. */
   unit: string;
-  /** YepAPI's price at the time of writing. `null` means it is not listed on this site. */
+  /** HybridAPI's price at the time of writing. `null` means it is not listed on this site. */
   price: string | null;
 }
 
@@ -269,7 +269,7 @@ export const features: Feature[] = [
       {
         question: 'Is the carousel maker free?',
         answer: [
-          'OpenPromo is open source and free to self-host. Writing a carousel uses one AI call on your own YepAPI key, about $0.02 to $0.08. Rendering costs nothing unless you add AI pictures.',
+          'OpenPromo is open source and free to self-host. Writing a carousel uses one AI call on your own HybridAPI key, about $0.02 to $0.08. Rendering costs nothing unless you add AI pictures.',
         ],
       },
     ],

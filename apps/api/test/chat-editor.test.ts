@@ -1,6 +1,6 @@
 import { brandProfile, creationSpec } from "@openpromo/shared";
 import { describe, expect, it, vi } from "vitest";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import * as ai from "../src/lib/ai";
 import { backfillRecipes, chatEdit } from "../src/services/chat-editor";
 
@@ -9,7 +9,7 @@ describe("chatEdit", () => {
   const run = async (edit: Partial<typeof blank>, media: object | null) => {
     const spy = vi.spyOn(ai, "chatJson").mockResolvedValueOnce({ data: { reply: "Done.", edits: [{ ...blank, ...edit }] }, costUsd: 0.01 } as never);
     const spec = creationSpec.parse({ scenes: [{ id: "s1", layout: "full", text: {}, media }] });
-    const result = await chatEdit({} as YepApi, { brand: brandProfile.parse({ identity: { name: "Acme", tagline: "", description: "", url: "https://acme.example" }, audience: {}, positioning: { points: [], ctas: [] }, voice: {}, visual: { colors: { background: "#ffffff", text: "#111111", primary: "#c2410c", onPrimary: "#ffffff", accent: "#1d4ed8", muted: "#777777" }, fonts: { heading: { family: "Inter", google: true }, body: { family: "Inter", google: true } } } }), spec, message: "x", history: [] });
+    const result = await chatEdit({} as HybridApi, { brand: brandProfile.parse({ identity: { name: "Acme", tagline: "", description: "", url: "https://acme.example" }, audience: {}, positioning: { points: [], ctas: [] }, voice: {}, visual: { colors: { background: "#ffffff", text: "#111111", primary: "#c2410c", onPrimary: "#ffffff", accent: "#1d4ed8", muted: "#777777" }, fonts: { heading: { family: "Inter", google: true }, body: { family: "Inter", google: true } } } }), spec, message: "x", history: [] });
     spy.mockRestore();
     return result;
   };

@@ -1,15 +1,15 @@
 import { createHash } from "node:crypto";
-import { DEFAULT_MEDIA_MODELS, isYepApiError, mediaModel, runMediaJob, type MediaKind, type MediaOptions } from "@openpromo/yepapi";
+import { DEFAULT_MEDIA_MODELS, isHybridApiError, mediaModel, runMediaJob, type MediaKind, type MediaOptions } from "@openpromo/hybridapi";
 import { and, desc, eq } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import type { AssetKind, AssetRole } from "../db/data-schema";
 import sharp from "sharp";
 import { assetExists, readAsset, referenceSheet, saveAsset, type Asset } from "../lib/media-store";
-import { getYep, settleJob } from "../lib/yep";
+import { getHybridApi, settleJob } from "../lib/hybridapi";
 
 /**
- * Generated media: one YepAPI job per picture, clip, voice line or music bed. Each job is a row
- * (media_jobs), so a restart picks up a job YepAPI is still working on instead of paying for it
+ * Generated media: one HybridAPI job per picture, clip, voice line or music bed. Each job is a row
+ * (media_jobs), so a restart picks up a job HybridAPI is still working on instead of paying for it
  * again, and the same request made twice for a project reuses the first result.
  */
 
@@ -63,10 +63,10 @@ async function loadReferences(projectId: string, ids: string[]): Promise<Buffer[
 }
 
 const isUpstreamFailure = (error: unknown) =>
-  isYepApiError(error) && error.code === "MEDIA_JOB_FAILED" && /upstream data provider error|internal error|temporarily unavailable|try again/i.test(error.message);
+  isHybridApiError(error) && error.code === "MEDIA_JOB_FAILED" && /upstream data provider error|internal error|temporarily unavailable|try again/i.test(error.message);
 
-/** YepAPI no longer has the job (results are kept for an hour), so waiting for it is pointless. */
-const isGone = (error: unknown) => isYepApiError(error) && (error.isNotFound || error.code === "JOB_NOT_FOUND" || error.code === "JOB_EXPIRED");
+/** HybridAPI no longer has the job (results are kept for an hour), so waiting for it is pointless. */
+const isGone = (error: unknown) => isHybridApiError(error) && (error.isNotFound || error.code === "JOB_NOT_FOUND" || error.code === "JOB_EXPIRED");
 
 // The same picture asked for by two scenes at once is made, and paid for, once.
 const making = new Map<string, Promise<Asset>>();
@@ -122,14 +122,14 @@ async function makeAsset(request: GenerateRequest, model: string, key: string): 
           status: "running",
         })
         .returning();
-  // What YepAPI knows this job as, kept up to date so a failure below can tell whether one is out there.
+  // What HybridAPI knows this job as, kept up to date so a failure below can tell whether one is out there.
   let yepJobId = open?.yepJobId ?? null;
   if (yepJobId && open!.costUsd > 0) settleJob(yepJobId);
 
   try {
     // freeOnly: collecting a job that is already paid for must work with the budget used up. A new
     // submit is still checked against it.
-    const yep = await getYep({ userId: request.userId, projectId: request.projectId, feature: `media.${request.kind}`, freeOnly: true });
+    const hybrid = await getHybridApi({ userId: request.userId, projectId: request.projectId, feature: `media.${request.kind}`, freeOnly: true });
     const references = request.referenceAssetIds?.length ? await loadReferences(request.projectId, request.referenceAssetIds) : [];
     const usable = references.length && mediaModel(model)?.acceptsImage !== false;
     const imageData = !usable
@@ -139,7 +139,7 @@ async function makeAsset(request: GenerateRequest, model: string, key: string): 
         : await referenceSheet(references);
     const run = (jobId?: string) =>
       runMediaJob(
-        yep,
+        hybrid,
         { model, prompt: request.prompt, options: request.options, imageData },
         {
           jobId,
@@ -158,7 +158,7 @@ async function makeAsset(request: GenerateRequest, model: string, key: string): 
         result = await run(attempt === 0 ? (yepJobId ?? undefined) : undefined);
         break;
       } catch (error) {
-        // A job from an earlier run that YepAPI has since dropped: start a new one.
+        // A job from an earlier run that HybridAPI has since dropped: start a new one.
         if (attempt === 0 && open?.yepJobId && isGone(error)) {
           settleJob(open.yepJobId);
           yepJobId = null;
@@ -195,9 +195,9 @@ async function makeAsset(request: GenerateRequest, model: string, key: string): 
       .where(eq(schema.mediaJobs.id, job!.id));
     return asset;
   } catch (error) {
-    // Only YepAPI saying so ends a job it has accepted. After a timeout, a lost connection or a full
+    // Only HybridAPI saying so ends a job it has accepted. After a timeout, a lost connection or a full
     // disk the job may still finish and be billed, so the row stays open and the next render resumes it.
-    const resumable = yepJobId !== null && !isGone(error) && !(isYepApiError(error) && error.code === "MEDIA_JOB_FAILED");
+    const resumable = yepJobId !== null && !isGone(error) && !(isHybridApiError(error) && error.code === "MEDIA_JOB_FAILED");
     await dataDb
       .update(schema.mediaJobs)
       .set({ error: (error as Error).message.slice(0, 1000), ...(resumable ? {} : { status: "failed" as const, finishedAt: new Date() }) })

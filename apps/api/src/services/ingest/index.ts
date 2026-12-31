@@ -1,14 +1,15 @@
 import { brandProfile, luminance, type BrandProfile } from "@openpromo/shared";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { and, eq, lt } from "drizzle-orm";
 import type { HTTPResponse } from "puppeteer";
 import sharp from "sharp";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
+import { fileType } from "../../lib/file-type";
 import { deleteAsset, saveAsset } from "../../lib/media-store";
 import { ingestGuardOptions } from "../../lib/ingest-guard";
 import { assertSafeUrl } from "../../lib/ssrf";
-import { errorMessage, getYep } from "../../lib/yep";
+import { errorMessage, getHybridApi } from "../../lib/hybridapi";
 import { withPage } from "../browser";
 import { extractBrand, findQuote, type PageText } from "./extract";
 import { logoColor, normaliseLogo, svgToPng } from "./logo";
@@ -153,14 +154,14 @@ export function mergeProfile(previous: BrandProfile | null, fresh: BrandProfile)
 }
 
 /**
- * Reads a page with YepAPI when Chrome cannot (the site blocks headless browsers, or times out):
+ * Reads a page with HybridAPI when Chrome cannot (the site blocks headless browsers, or times out):
  * the plain fetch first ($0.01), then a rendered one ($0.02), then residential proxies ($0.03).
  */
-async function readWithYep(yep: YepApi, url: string): Promise<PageText> {
+async function readWithHybrid(hybrid: HybridApi, url: string): Promise<PageText> {
   const attempts = [
-    () => yep.scrape.page({ url, format: "markdown" }, { timeoutMs: 45_000 }),
-    () => yep.scrape.js({ url, format: "markdown", waitFor: 2000 }, { timeoutMs: 60_000 }),
-    () => yep.scrape.stealth({ url, format: "markdown", waitFor: 2500 }, { timeoutMs: 120_000 }),
+    () => hybrid.scrape.page({ url, format: "markdown" }, { timeoutMs: 45_000 }),
+    () => hybrid.scrape.js({ url, format: "markdown", waitFor: 2000 }, { timeoutMs: 60_000 }),
+    () => hybrid.scrape.stealth({ url, format: "markdown", waitFor: 2500 }, { timeoutMs: 120_000 }),
   ];
   let lastError: unknown;
   for (const attempt of attempts) {
@@ -183,7 +184,7 @@ async function readWithYep(yep: YepApi, url: string): Promise<PageText> {
 export async function ingestProject(project: Project): Promise<void> {
   const projectId = project.id;
   const startedAt = new Date();
-  const yep = await getYep({ userId: project.userId, projectId, feature: "brand" });
+  const hybrid = await getHybridApi({ userId: project.userId, projectId, feature: "brand" });
   await assertSafeUrl(project.url, ingestGuardOptions());
 
   await setProgress(projectId, "Reading the homepage", 5);
@@ -192,17 +193,17 @@ export async function ingestProject(project: Project): Promise<void> {
   try {
     ({ read: home, desktop } = await readInBrowser(project.url, true));
   } catch (error) {
-    console.warn(`ingest ${projectId}: browser read failed (${(error as Error).message}); using YepAPI`);
+    console.warn(`ingest ${projectId}: browser read failed (${(error as Error).message}); using HybridAPI`);
   }
 
   const pages: PageText[] = [];
   if (home && home.markdown.length > 200) {
     pages.push({ url: home.url, title: home.metadata.title, markdown: home.markdown });
   } else {
-    pages.push(await readWithYep(yep, project.url));
+    pages.push(await readWithHybrid(hybrid, project.url));
     if (!desktop) {
-      const shot = await yep.scrape.screenshot({ url: project.url, width: 1280, height: 800 });
-      desktop = Buffer.from(shot.data.image, "base64");
+      const shot = await hybrid.scrape.screenshot({ url: project.url, width: 1280, height: 800 });
+      desktop = await sharp(Buffer.from(shot.data.image, "base64")).jpeg({ quality: 85 }).toBuffer().catch(() => undefined);
     }
   }
 
@@ -284,8 +285,13 @@ export async function ingestProject(project: Project): Promise<void> {
   const productImageIds = new Map<string, string>();
   for (const download of downloaded) {
     if (!download) continue;
-    // SVG artwork is stored as PNG: image models and templates take raster images.
-    const file = download.mime === "image/svg+xml" ? { ...download, bytes: await sharp(download.bytes, { density: 192 }).png().toBuffer().catch(() => Buffer.alloc(0)), mime: "image/png" } : download;
+    // Stored under the type it really is, whatever the website said. SVG artwork and formats we do not
+    // store (AVIF) become PNG: image models and templates take raster images.
+    const type = fileType(download.bytes);
+    const file =
+      type === "png" || type === "jpeg" || type === "webp" || type === "gif"
+        ? { ...download, mime: `image/${type}` }
+        : { ...download, bytes: await sharp(download.bytes, { density: 192 }).png().toBuffer().catch(() => Buffer.alloc(0)), mime: "image/png" };
     const meta = await sharp(file.bytes).metadata().catch(() => null);
     if (!meta?.width || meta.width < 300) continue;
     const isProduct = jsonProducts.some((p) => p.image === file.url);
@@ -311,7 +317,7 @@ export async function ingestProject(project: Project): Promise<void> {
   ]
     .filter(Boolean)
     .join("\n");
-  const { data: extracted } = await extractBrand(yep, { pages, screenshot: desktop ? { mimeType: "image/jpeg", bytes: desktop } : undefined, hints });
+  const { data: extracted } = await extractBrand(hybrid, { pages, screenshot: desktop ? { mimeType: "image/jpeg", bytes: desktop } : undefined, hints });
 
   // Grounding: a selling point keeps its source only when the quote is really on the site.
   const [before] = await dataDb.select({ brand: schema.projects.brand }).from(schema.projects).where(eq(schema.projects.id, projectId));

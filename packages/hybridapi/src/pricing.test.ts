@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { estimateMediaUsd } from './media-models';
 import { computeCost, estimateCost, pricing } from './pricing';
-import type { YepEndpoint } from './types/index';
+import type { HybridEndpoint } from './types/index';
 
 describe('estimateCost', () => {
   it('returns the documented flat scrape prices', () => {
-    const flat: Array<[YepEndpoint, number]> = [
+    const flat: Array<[HybridEndpoint, number]> = [
       ['/v1/scrape', 0.01],
       ['/v1/scrape/js', 0.02],
       ['/v1/scrape/stealth', 0.03],
@@ -69,7 +69,7 @@ describe('estimateCost', () => {
   });
 
   it('has a rule and a formula for every endpoint', () => {
-    for (const endpoint of Object.keys(pricing) as YepEndpoint[]) {
+    for (const endpoint of Object.keys(pricing) as HybridEndpoint[]) {
       const estimate = estimateCost(endpoint);
       expect(estimate.formula.length).toBeGreaterThan(0);
       expect(estimate.min).toBeGreaterThanOrEqual(0);
@@ -78,7 +78,7 @@ describe('estimateCost', () => {
   });
 
   it('throws on an unknown endpoint', () => {
-    expect(() => estimateCost('/v1/nope' as YepEndpoint)).toThrow(RangeError);
+    expect(() => estimateCost('/v1/nope' as HybridEndpoint)).toThrow(RangeError);
   });
 });
 

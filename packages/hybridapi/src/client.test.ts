@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createYepApi, type YepCallInfo } from './client';
+import { createHybridApi, type HybridCallInfo } from './client';
 import { backoffDelay, failedBeforeSending, parseRetryAfter } from './core';
-import { YepApiError, isYepApiError } from './errors';
+import { HybridApiError, isHybridApiError } from './errors';
 import { fakeFetch, reply } from './testing';
 
 const KEY = 'yep_sk_test_secret_123';
@@ -10,11 +10,11 @@ const fail = (status: number, code: string, message: string, headers: Record<str
   reply(status, { ok: false, error: { code, message } }, headers);
 const page = { url: 'https://a.com', statusCode: 200, markdown: '# A' };
 
-async function rejection(promise: Promise<unknown>): Promise<YepApiError> {
+async function rejection(promise: Promise<unknown>): Promise<HybridApiError> {
   try {
     await promise;
   } catch (error) {
-    if (isYepApiError(error)) return error;
+    if (isHybridApiError(error)) return error;
     throw error;
   }
   throw new Error('expected the call to reject');
@@ -33,11 +33,11 @@ afterEach(() => {
 describe('request construction', () => {
   it('posts JSON with the key header to the default base URL, dropping undefined fields', async () => {
     const { fetch, requests } = fakeFetch(ok({ url: 'https://stripe.com/pricing', statusCode: 200, markdown: '# Pricing' }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    await yep.scrape.page({ url: 'https://stripe.com/pricing', format: 'markdown', waitFor: 500, selector: undefined });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    await hybrid.scrape.page({ url: 'https://stripe.com/pricing', format: 'markdown', waitFor: 500, selector: undefined });
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({
-      url: 'https://api.yepapi.com/v1/scrape',
+      url: 'https://api.hybridapi.com/v1/scrape',
       method: 'POST',
       headers: { 'x-api-key': KEY, 'Content-Type': 'application/json' },
     });
@@ -46,16 +46,16 @@ describe('request construction', () => {
 
   it('sends scrape and chat options with documented names to a custom base URL', async () => {
     const { fetch, requests } = fakeFetch(ok({}));
-    const yep = createYepApi({ apiKey: KEY, fetch, baseUrl: 'https://proxy.test/' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, baseUrl: 'https://proxy.test/' });
 
-    await yep.scrape.js({ url: 'https://react.dev', format: 'html', waitFor: 2000 });
-    await yep.scrape.stealth({ url: 'https://shop.test', country: 'de' });
-    await yep.scrape.extract({
+    await hybrid.scrape.js({ url: 'https://react.dev', format: 'html', waitFor: 2000 });
+    await hybrid.scrape.stealth({ url: 'https://shop.test', country: 'de' });
+    await hybrid.scrape.extract({
       url: 'https://stripe.com',
       extractRules: { logo: 'header img@src', icons: { selector: 'link[rel*=icon]@href', type: 'list' } },
     });
-    await yep.scrape.screenshot({ url: 'https://stripe.com', fullPage: true, width: 1280, height: 800 });
-    await yep.ai.chat({
+    await hybrid.scrape.screenshot({ url: 'https://stripe.com', fullPage: true, width: 1280, height: 800 });
+    await hybrid.ai.chat({
       model: 'openai/gpt-4o-mini',
       messages: [{ role: 'user', content: 'hi' }],
       webSearch: { max_results: 5 },
@@ -86,9 +86,9 @@ describe('request construction', () => {
 
   it('lists AI models with an authenticated GET and accepts an unwrapped body', async () => {
     const { fetch, requests } = fakeFetch(reply(200, [{ id: 'openai/gpt-4o-mini' }]));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.ai.models();
-    expect(requests[0]).toMatchObject({ url: 'https://api.yepapi.com/v1/ai/models', method: 'GET' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.ai.models();
+    expect(requests[0]).toMatchObject({ url: 'https://api.hybridapi.com/v1/ai/models', method: 'GET' });
     expect(requests[0]?.headers['x-api-key']).toBe(KEY);
     expect(requests[0]?.headers['Content-Type']).toBeUndefined();
     expect(requests[0]?.body).toBeUndefined();
@@ -98,9 +98,9 @@ describe('request construction', () => {
 
   it('reads the account balance with an authenticated GET', async () => {
     const { fetch, requests } = fakeFetch(ok({ balanceCents: 1234, balanceUsd: 12.34 }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.account.balance();
-    expect(requests[0]).toMatchObject({ url: 'https://api.yepapi.com/v1/account/balance', method: 'GET' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.account.balance();
+    expect(requests[0]).toMatchObject({ url: 'https://api.hybridapi.com/v1/account/balance', method: 'GET' });
     expect(requests[0]?.headers['x-api-key']).toBe(KEY);
     expect(requests[0]?.body).toBeUndefined();
     expect(res.data.balanceUsd).toBe(12.34);
@@ -108,7 +108,7 @@ describe('request construction', () => {
   });
 
   it('requires an API key', () => {
-    expect(() => createYepApi({ apiKey: '  ' })).toThrow(TypeError);
+    expect(() => createHybridApi({ apiKey: '  ' })).toThrow(TypeError);
   });
 });
 
@@ -119,15 +119,15 @@ describe('media', () => {
     const { fetch, requests } = fakeFetch(
       ok({ jobId: 'job-1', status: 'pending', model: 'google/nano-banana-3-flash', category: 'image' }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.media.queue({
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.media.queue({
       model: 'google/nano-banana-3-flash',
       prompt: 'the product on a marble table',
       options: { aspectRatio: '3:4', resolution: '2K' },
       imageData: image,
     });
     expect(requests[0]).toMatchObject({
-      url: 'https://api.yepapi.com/v1/media/queue',
+      url: 'https://api.hybridapi.com/v1/media/queue',
       method: 'POST',
       headers: { 'x-api-key': KEY, 'Content-Type': 'application/json' },
     });
@@ -144,8 +144,8 @@ describe('media', () => {
 
   it('never retries a media submit after a 5xx, which may already have started a job', async () => {
     const { fetch, requests } = fakeFetch(fail(502, 'UPSTREAM_ERROR', 'bad gateway'), ok({ jobId: 'job-2' }));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
-    const error = await rejection(yep.media.queue({ model: 'google/lyria-3-clip', prompt: 'calm bed' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
+    const error = await rejection(hybrid.media.queue({ model: 'google/lyria-3-clip', prompt: 'calm bed' }));
     expect(requests).toHaveLength(1);
     expect(error).toMatchObject({ status: 502, attempts: 1 });
   });
@@ -155,11 +155,11 @@ describe('media', () => {
       fail(503, 'INTERNAL_ERROR', 'busy'),
       ok({ jobId: 'job-1', status: 'processing' }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
-    const res = await yep.media.status('job-1');
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
+    const res = await hybrid.media.status('job-1');
     expect(requests).toHaveLength(2);
     for (const request of requests) {
-      expect(request).toMatchObject({ url: 'https://api.yepapi.com/v1/media/status/job-1', method: 'GET' });
+      expect(request).toMatchObject({ url: 'https://api.hybridapi.com/v1/media/status/job-1', method: 'GET' });
       expect(request.headers['x-api-key']).toBe(KEY);
       expect(request.body).toBeUndefined();
     }
@@ -169,30 +169,30 @@ describe('media', () => {
 
   it('escapes the job id in the status path', async () => {
     const { fetch, requests } = fakeFetch(ok({ jobId: 'a/b c', status: 'pending' }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    await yep.media.status('a/b c');
-    expect(requests[0]?.url).toBe('https://api.yepapi.com/v1/media/status/a%2Fb%20c');
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    await hybrid.media.status('a/b c');
+    expect(requests[0]?.url).toBe('https://api.hybridapi.com/v1/media/status/a%2Fb%20c');
   });
 
   it('reports a cost through onCall only for a completed status', async () => {
-    const calls: YepCallInfo[] = [];
+    const calls: HybridCallInfo[] = [];
     const { fetch } = fakeFetch(
       ok({ jobId: 'job-1', status: 'pending', model: 'google/veo-3-lite', category: 'video' }),
       ok({ jobId: 'job-1', status: 'processing', costUsd: 0.5 }),
       ok({ jobId: 'job-1', status: 'failed', error: 'safety filter' }),
       ok({ jobId: 'job-1', status: 'completed', costUsd: 0.66, result: { video: { mimeType: 'video/mp4', base64: 'AAAA' } } }),
     );
-    const yep = createYepApi({
+    const hybrid = createHybridApi({
       apiKey: KEY,
       fetch,
       onCall: (info) => {
         calls.push(info);
       },
     });
-    await yep.media.queue({ model: 'google/veo-3-lite', prompt: 'b-roll', options: { duration: '6' } });
-    await yep.media.status('job-1');
-    await yep.media.status('job-1');
-    const done = await yep.media.status('job-1');
+    await hybrid.media.queue({ model: 'google/veo-3-lite', prompt: 'b-roll', options: { duration: '6' } });
+    await hybrid.media.status('job-1');
+    await hybrid.media.status('job-1');
+    const done = await hybrid.media.status('job-1');
     expect(done).toMatchObject({ costUsd: 0.66, costEstimated: false });
     expect(calls.map((c) => [c.endpoint, c.ok, c.costUsd, c.costEstimated])).toEqual([
       ['/v1/media/queue', true, 0, false],
@@ -206,8 +206,8 @@ describe('media', () => {
 describe('envelope and cost', () => {
   it('unwraps data and charges the flat price of a paid call', async () => {
     const { fetch } = fakeFetch(reply(200, { ok: true, request_id: 'req-1', data: page }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.scrape.page({ url: 'https://a.com' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.scrape.page({ url: 'https://a.com' });
     expect(res.data.markdown).toBe('# A');
     expect(res.data.statusCode).toBe(200);
     expect(res).toMatchObject({
@@ -224,8 +224,8 @@ describe('envelope and cost', () => {
     const { fetch } = fakeFetch(
       reply(200, { ok: true, data: { url: 'https://a.com', statusCode: 200, content: '', format: 'html' } }, { 'X-Request-Id': 'hdr-7' }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.scrape.js({ url: 'https://a.com' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.scrape.js({ url: 'https://a.com' });
     expect(res).toMatchObject({ requestId: 'hdr-7', costUsd: 0.02, costEstimated: true });
   });
 
@@ -239,8 +239,8 @@ describe('envelope and cost', () => {
         costUsd: 0.02,
       }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const res = await yep.ai.chat({ messages: [{ role: 'user', content: 'rust?' }], webSearch: true });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const res = await hybrid.ai.chat({ messages: [{ role: 'user', content: 'rust?' }], webSearch: true });
     expect(res.data.sources?.[0]?.url).toBe('https://github.com/rust-lang/rust/releases');
     expect(res).toMatchObject({ costUsd: 0.02, costEstimated: false });
   });
@@ -249,29 +249,29 @@ describe('envelope and cost', () => {
     const usage = { promptTokens: 3, completionTokens: 1, totalTokens: 4 };
     const message = { role: 'assistant', content: 'hi' };
     const { fetch } = fakeFetch(ok({ model: 'm', message, usage, costUsd: 0.0001 }), ok({ model: 'm', message, usage }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    expect(await yep.ai.chat({ messages: [] })).toMatchObject({ costUsd: 0.01, costEstimated: true });
-    expect(await yep.ai.chat({ messages: [] })).toMatchObject({ costUsd: 0.01, costEstimated: true });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    expect(await hybrid.ai.chat({ messages: [] })).toMatchObject({ costUsd: 0.01, costEstimated: true });
+    expect(await hybrid.ai.chat({ messages: [] })).toMatchObject({ costUsd: 0.01, costEstimated: true });
   });
 
   it('rejects a 2xx body that is not an envelope', async () => {
     const { fetch } = fakeFetch(reply(200, { hello: 'world' }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const error = await rejection(yep.scrape.page({ url: 'https://example.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const error = await rejection(hybrid.scrape.page({ url: 'https://example.com' }));
     expect(error).toMatchObject({ code: 'INVALID_RESPONSE', status: 200, kind: 'invalid_response' });
   });
 
   it('rejects a 2xx body with ok: false, even on a GET that accepts bare bodies', async () => {
     const { fetch } = fakeFetch(reply(200, { ok: false, error: { code: 'INTERNAL_ERROR', message: 'oops' } }));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const error = await rejection(yep.account.balance());
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const error = await rejection(hybrid.account.balance());
     expect(error).toMatchObject({ status: 200, code: 'INTERNAL_ERROR' });
     expect(error.message).toContain('oops');
   });
 });
 
 describe('error mapping', () => {
-  const cases: Array<[number, string, Partial<Record<keyof YepApiError, unknown>>]> = [
+  const cases: Array<[number, string, Partial<Record<keyof HybridApiError, unknown>>]> = [
     [401, 'INVALID_API_KEY', { isInvalidKey: true, isAuthError: true, kind: 'invalid_key' }],
     [401, 'REVOKED_API_KEY', { isInvalidKey: true, isAuthError: true, kind: 'invalid_key' }],
     [403, 'ACCOUNT_FROZEN', { isAccountFrozen: true, isAuthError: true, isInvalidKey: false, kind: 'account_frozen' }],
@@ -282,12 +282,12 @@ describe('error mapping', () => {
 
   it.each(cases)('maps %i %s without retrying', async (status, code, flags) => {
     const { fetch, requests } = fakeFetch(fail(status, code, 'nope'));
-    const yep = createYepApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
-    const error = await rejection(yep.scrape.page({ url: 'https://vercel.com' }));
-    expect(error).toBeInstanceOf(YepApiError);
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
+    const error = await rejection(hybrid.scrape.page({ url: 'https://vercel.com' }));
+    expect(error).toBeInstanceOf(HybridApiError);
     expect(error).toBeInstanceOf(Error);
     expect(error).toMatchObject({
-      name: 'YepApiError',
+      name: 'HybridApiError',
       status,
       code,
       endpoint: '/v1/scrape',
@@ -301,8 +301,8 @@ describe('error mapping', () => {
 
   it('maps JOB_NOT_FOUND on a media status to not_found without retrying', async () => {
     const { fetch, requests } = fakeFetch(fail(404, 'JOB_NOT_FOUND', 'no such job'));
-    const yep = createYepApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
-    const error = await rejection(yep.media.status('gone'));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
+    const error = await rejection(hybrid.media.status('gone'));
     expect(error).toMatchObject({ status: 404, code: 'JOB_NOT_FOUND', endpoint: '/v1/media/status/gone', kind: 'not_found' });
     expect(requests).toHaveLength(1);
   });
@@ -319,8 +319,8 @@ describe('error mapping', () => {
         },
       }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const error = await rejection(yep.scrape.js({ url: 'https://stripe.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const error = await rejection(hybrid.scrape.js({ url: 'https://stripe.com' }));
     expect(error).toMatchObject({
       status: 502,
       code: 'UPSTREAM_ERROR',
@@ -331,32 +331,32 @@ describe('error mapping', () => {
     });
   });
 
-  it('does not treat a bare 403 without a YepAPI envelope as a frozen account', async () => {
+  it('does not treat a bare 403 without a HybridAPI envelope as a frozen account', async () => {
     const { fetch } = fakeFetch({ status: 403, text: '<html>Attention Required! | Cloudflare</html>' });
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const error = await rejection(yep.scrape.extract({ url: 'https://a.com', extractRules: {} }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const error = await rejection(hybrid.scrape.extract({ url: 'https://a.com', extractRules: {} }));
     expect(error).toMatchObject({ status: 403, code: 'HTTP_403', isAccountFrozen: false, isAuthError: false, kind: 'unknown' });
   });
 
   it('maps a plain-string error body', async () => {
     const { fetch } = fakeFetch(reply(400, { ok: false, error: 'Pass a url.' }));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const error = await rejection(yep.scrape.page({ url: '' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const error = await rejection(hybrid.scrape.page({ url: '' }));
     expect(error).toMatchObject({ status: 400, code: 'HTTP_400', isValidation: true, kind: 'validation' });
     expect(error.message).toContain('Pass a url.');
   });
 
   it('handles non-JSON error bodies', async () => {
     const { fetch } = fakeFetch({ status: 504, text: '<html>Gateway Timeout</html>' });
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const error = await rejection(yep.scrape.screenshot({ url: 'https://vercel.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const error = await rejection(hybrid.scrape.screenshot({ url: 'https://vercel.com' }));
     expect(error).toMatchObject({ status: 504, code: 'HTTP_504', isRetryable: true });
   });
 
   it('never leaks the API key, even if the server echoes it', async () => {
     const { fetch } = fakeFetch(fail(401, 'INVALID_API_KEY', `key ${KEY} is invalid`));
-    const yep = createYepApi({ apiKey: KEY, fetch });
-    const error = await rejection(yep.ai.chat({ messages: [{ role: 'user', content: 'a' }] }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
+    const error = await rejection(hybrid.ai.chat({ messages: [{ role: 'user', content: 'a' }] }));
     expect(error.message).not.toContain(KEY);
     expect(error.message).toContain('[redacted]');
     expect(JSON.stringify(error)).not.toContain(KEY);
@@ -365,8 +365,8 @@ describe('error mapping', () => {
 
   it('never leaks the API key in network error messages', async () => {
     const { fetch } = fakeFetch(new TypeError(`connect failed for ${KEY}`, { cause: { code: 'ECONNREFUSED' } }));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const error = await rejection(yep.media.status('job-1'));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const error = await rejection(hybrid.media.status('job-1'));
     expect(error.code).toBe('NETWORK_ERROR');
     expect(error.message).not.toContain(KEY);
     expect(error.message).toContain('[redacted]');
@@ -382,8 +382,8 @@ describe('retries', () => {
       new TypeError('fetch failed'),
       ok({ balanceCents: 500, balanceUsd: 5 }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 100 });
-    const pending = yep.account.balance();
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 100 });
+    const pending = hybrid.account.balance();
 
     await vi.advanceTimersByTimeAsync(0);
     expect(requests).toHaveLength(1);
@@ -404,12 +404,12 @@ describe('retries', () => {
   it('never retries a paid call after a 5xx or a connection lost mid-call, which may have been billed', async () => {
     for (const failure of [fail(502, 'UPSTREAM_ERROR', 'bad gateway'), new TypeError('fetch failed', { cause: { code: 'ECONNRESET' } })]) {
       for (const call of [
-        (yep: ReturnType<typeof createYepApi>) => yep.scrape.page({ url: 'https://a.com' }),
-        (yep: ReturnType<typeof createYepApi>) => yep.ai.chat({ messages: [] }),
+        (hybrid: ReturnType<typeof createHybridApi>) => hybrid.scrape.page({ url: 'https://a.com' }),
+        (hybrid: ReturnType<typeof createHybridApi>) => hybrid.ai.chat({ messages: [] }),
       ]) {
         const { fetch, requests } = fakeFetch(failure, ok(page));
-        const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
-        const error = await rejection(call(yep));
+        const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
+        const error = await rejection(call(hybrid));
         expect(requests).toHaveLength(1);
         expect(error.attempts).toBe(1);
       }
@@ -419,8 +419,8 @@ describe('retries', () => {
   it('retries a paid call when the connection failed before the request was sent', async () => {
     const refused = new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } });
     const { fetch, requests } = fakeFetch(refused, ok({ url: 'https://a.com', statusCode: 200, content: '', format: 'markdown' }));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
-    const res = await yep.scrape.stealth({ url: 'https://a.com' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
+    const res = await hybrid.scrape.stealth({ url: 'https://a.com' });
     expect(requests).toHaveLength(2);
     expect(res).toMatchObject({ attempts: 2, costUsd: 0.03 });
   });
@@ -438,8 +438,8 @@ describe('retries', () => {
   it('honours Retry-After on 429, even for a paid call', async () => {
     vi.useFakeTimers();
     const { fetch, requests } = fakeFetch(fail(429, 'RATE_LIMITED', 'slow down', { 'Retry-After': '2' }), ok(page));
-    const yep = createYepApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
-    const pending = yep.scrape.page({ url: 'https://a.com' });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
+    const pending = hybrid.scrape.page({ url: 'https://a.com' });
     await vi.advanceTimersByTimeAsync(1999);
     expect(requests).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -449,24 +449,24 @@ describe('retries', () => {
 
   it('stops retrying when Retry-After exceeds retryMaxDelayMs', async () => {
     const { fetch, requests } = fakeFetch(fail(429, 'RATE_LIMITED', 'slow down', { 'Retry-After': '120' }), ok(page));
-    const yep = createYepApi({ apiKey: KEY, fetch, retryMaxDelayMs: 30_000 });
-    const error = await rejection(yep.scrape.page({ url: 'https://a.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, retryMaxDelayMs: 30_000 });
+    const error = await rejection(hybrid.scrape.page({ url: 'https://a.com' }));
     expect(requests).toHaveLength(1);
     expect(error).toMatchObject({ status: 429, isRateLimited: true, retryAfterMs: 120_000, attempts: 1 });
   });
 
   it('gives up after maxRetries and reports the last error', async () => {
     const { fetch, requests } = fakeFetch(fail(429, 'RATE_LIMITED', 'slow down'));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
-    const error = await rejection(yep.scrape.page({ url: 'https://a.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 2, retryBaseDelayMs: 1 });
+    const error = await rejection(hybrid.scrape.page({ url: 'https://a.com' }));
     expect(requests).toHaveLength(3);
     expect(error).toMatchObject({ status: 429, isRateLimited: true, kind: 'rate_limited', attempts: 3 });
   });
 
   it('wraps network failures after retries are exhausted', async () => {
     const { fetch, requests } = fakeFetch(new TypeError('fetch failed', { cause: { code: 'ECONNREFUSED' } }));
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 1, retryBaseDelayMs: 1 });
-    const error = await rejection(yep.scrape.js({ url: 'https://react.dev' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 1, retryBaseDelayMs: 1 });
+    const error = await rejection(hybrid.scrape.js({ url: 'https://react.dev' }));
     expect(requests).toHaveLength(2);
     expect(error).toMatchObject({ status: 0, code: 'NETWORK_ERROR', kind: 'network', attempts: 2, requestSent: false });
     expect(error.cause).toBeInstanceOf(TypeError);
@@ -474,8 +474,8 @@ describe('retries', () => {
 
   it('allows a per-call maxRetries override', async () => {
     const { fetch, requests } = fakeFetch(fail(500, 'INTERNAL_ERROR', 'boom'));
-    const yep = createYepApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
-    await rejection(yep.account.balance({ maxRetries: 0 }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, retryBaseDelayMs: 1 });
+    await rejection(hybrid.account.balance({ maxRetries: 0 }));
     expect(requests).toHaveLength(1);
   });
 
@@ -494,8 +494,8 @@ describe('timeout and abort', () => {
   it('times out via AbortController and does not retry', async () => {
     vi.useFakeTimers();
     const { fetch, requests } = fakeFetch(hanging);
-    const yep = createYepApi({ apiKey: KEY, fetch, timeoutMs: 1000 });
-    const pending = rejection(yep.scrape.screenshot({ url: 'https://vercel.com' }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, timeoutMs: 1000 });
+    const pending = rejection(hybrid.scrape.screenshot({ url: 'https://vercel.com' }));
     await vi.advanceTimersByTimeAsync(1000);
     const error = await pending;
     expect(error).toMatchObject({ code: 'TIMEOUT', status: 0, isTimeout: true, kind: 'timeout' });
@@ -505,8 +505,8 @@ describe('timeout and abort', () => {
   it('honours a per-call timeout', async () => {
     vi.useFakeTimers();
     const { fetch } = fakeFetch(hanging);
-    const yep = createYepApi({ apiKey: KEY, fetch, timeoutMs: 60_000 });
-    const pending = rejection(yep.media.status('job-1', { timeoutMs: 50 }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, timeoutMs: 60_000 });
+    const pending = rejection(hybrid.media.status('job-1', { timeoutMs: 50 }));
     await vi.advanceTimersByTimeAsync(50);
     expect(await pending).toMatchObject({ code: 'TIMEOUT' });
   });
@@ -514,15 +514,15 @@ describe('timeout and abort', () => {
   it('aborts on the caller signal, including during backoff', async () => {
     const inFlight = new AbortController();
     const first = fakeFetch(hanging);
-    const yep = createYepApi({ apiKey: KEY, fetch: first.fetch });
-    const pending = rejection(yep.scrape.page({ url: 'https://a.com' }, { signal: inFlight.signal }));
+    const hybrid = createHybridApi({ apiKey: KEY, fetch: first.fetch });
+    const pending = rejection(hybrid.scrape.page({ url: 'https://a.com' }, { signal: inFlight.signal }));
     inFlight.abort();
     expect(await pending).toMatchObject({ code: 'ABORTED', isAborted: true, kind: 'aborted' });
     expect(first.requests).toHaveLength(1);
 
     const waiting = new AbortController();
     const second = fakeFetch(fail(429, 'RATE_LIMITED', 'slow down'));
-    const slow = createYepApi({ apiKey: KEY, fetch: second.fetch, retryBaseDelayMs: 60_000 });
+    const slow = createHybridApi({ apiKey: KEY, fetch: second.fetch, retryBaseDelayMs: 60_000 });
     const backingOff = rejection(slow.scrape.page({ url: 'https://a.com' }, { signal: waiting.signal }));
     await new Promise((resolve) => setTimeout(resolve, 5));
     waiting.abort();
@@ -533,9 +533,9 @@ describe('timeout and abort', () => {
 
 describe('onCall', () => {
   it('reports successes and failures, and ignores hook errors', async () => {
-    const calls: YepCallInfo[] = [];
+    const calls: HybridCallInfo[] = [];
     const { fetch } = fakeFetch(ok(page), fail(402, 'NO_CREDITS', 'top up'));
-    const yep = createYepApi({
+    const hybrid = createHybridApi({
       apiKey: KEY,
       fetch,
       onCall: (info) => {
@@ -543,8 +543,8 @@ describe('onCall', () => {
         throw new Error('hook failure');
       },
     });
-    await yep.scrape.page({ url: 'https://a.com' });
-    await rejection(yep.scrape.page({ url: 'https://b.com' }));
+    await hybrid.scrape.page({ url: 'https://a.com' });
+    await rejection(hybrid.scrape.page({ url: 'https://b.com' }));
     expect(calls).toHaveLength(2);
     expect(calls[0]).toMatchObject({
       endpoint: '/v1/scrape',
@@ -566,22 +566,22 @@ describe('onCall', () => {
 
   it('ignores rejected async hooks', async () => {
     const { fetch } = fakeFetch(ok(page));
-    const yep = createYepApi({ apiKey: KEY, fetch, onCall: async () => Promise.reject(new Error('hook failure')) });
-    await expect(yep.scrape.page({ url: 'https://a.com' })).resolves.toMatchObject({ costUsd: 0.01 });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, onCall: async () => Promise.reject(new Error('hook failure')) });
+    await expect(hybrid.scrape.page({ url: 'https://a.com' })).resolves.toMatchObject({ costUsd: 0.01 });
   });
 
   it('reports the estimated maximum for failures that may have been billed upstream', async () => {
-    const calls: YepCallInfo[] = [];
-    const onCall = (info: YepCallInfo) => {
+    const calls: HybridCallInfo[] = [];
+    const onCall = (info: HybridCallInfo) => {
       calls.push(info);
     };
 
-    const invalid = createYepApi({ apiKey: KEY, fetch: fakeFetch({ status: 200, text: '' }).fetch, onCall });
+    const invalid = createHybridApi({ apiKey: KEY, fetch: fakeFetch({ status: 200, text: '' }).fetch, onCall });
     await rejection(invalid.scrape.stealth({ url: 'https://a.com' }));
     expect(calls[0]).toMatchObject({ ok: false, errorCode: 'INVALID_RESPONSE', costUsd: 0.03, costEstimated: true });
 
     const inFlight = new AbortController();
-    const aborting = createYepApi({ apiKey: KEY, fetch: fakeFetch(hanging).fetch, onCall });
+    const aborting = createHybridApi({ apiKey: KEY, fetch: fakeFetch(hanging).fetch, onCall });
     const aborted = rejection(aborting.ai.chat({ messages: [] }, { signal: inFlight.signal }));
     inFlight.abort();
     await aborted;
@@ -597,14 +597,14 @@ describe('onCall', () => {
     expect(calls[3]).toMatchObject({ endpoint: '/v1/media/queue', errorCode: 'INVALID_RESPONSE', costUsd: 0.88, costEstimated: true });
 
     vi.useFakeTimers();
-    const slow = createYepApi({ apiKey: KEY, fetch: fakeFetch(hanging).fetch, timeoutMs: 1000, onCall });
+    const slow = createHybridApi({ apiKey: KEY, fetch: fakeFetch(hanging).fetch, timeoutMs: 1000, onCall });
     const timing = rejection(slow.scrape.screenshot({ url: 'https://vercel.com' }));
     await vi.advanceTimersByTimeAsync(1000);
     await timing;
     expect(calls[4]).toMatchObject({ errorCode: 'TIMEOUT', costUsd: 0.02, costEstimated: true });
 
     // Free calls and status polls never bill, whatever happened.
-    await rejection(createYepApi({ apiKey: KEY, fetch: fakeFetch({ status: 200, text: '' }).fetch, onCall }).account.balance());
+    await rejection(createHybridApi({ apiKey: KEY, fetch: fakeFetch({ status: 200, text: '' }).fetch, onCall }).account.balance());
     expect(calls[5]).toMatchObject({ errorCode: 'INVALID_RESPONSE', costUsd: 0, costEstimated: false });
 
     const polling = rejection(slow.media.status('job-1'));

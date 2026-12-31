@@ -10,7 +10,7 @@
     "db:migrate": "tsx --env-file-if-exists=../../.env src/db/migrate.ts",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run --passWithNoTests",
-    "fake-yepapi": "tsx scripts/fake-yepapi.ts"
+    "fake-hybridapi": "tsx scripts/fake-hybridapi.ts"
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.3",
@@ -20,7 +20,7 @@
     "@modelcontextprotocol/sdk": "^1.32.1",
     "@openpromo/render": "workspace:*",
     "@openpromo/shared": "workspace:*",
-    "@openpromo/yepapi": "workspace:*",
+    "@openpromo/hybridapi": "workspace:*",
     "aws4fetch": "^1.0.20",
     "better-auth": "^1.7.32",
     "drizzle-orm": "^0.45.4",

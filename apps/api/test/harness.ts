@@ -1,9 +1,9 @@
 import type { PGlite } from "@electric-sql/pglite";
-import type { FakeYepApi } from "../src/testing/fake-yepapi";
+import type { FakeHybridApi } from "../src/testing/fake-hybridapi";
 
 /** Shared state between test/setup.ts, its module mocks and the tests of one file. */
 export const harness = {
-  fake: undefined as unknown as FakeYepApi,
+  fake: undefined as unknown as FakeHybridApi,
   pg: undefined as PGlite | undefined,
   dataPg: undefined as PGlite | undefined,
   /** Jobs the API asked to run, in order. */

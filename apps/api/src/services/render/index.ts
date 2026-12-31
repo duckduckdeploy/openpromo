@@ -4,13 +4,13 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, toSrt, videoDocument, type CaptionCue, type DocumentInput, type RenderAssets, type SpokenLine, type VoiceClip } from "@openpromo/render";
 import { CREATION_TYPES, creationSpec, getTemplate, MEDIA_FORMATS, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
-import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/yepapi";
+import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/hybridapi";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
-import { ffmpeg, mediaDurationMs, voicedSpans } from "../../lib/ffmpeg";
+import { ffmpeg, inputArgs, mediaDurationMs, voicedSpans } from "../../lib/ffmpeg";
 import { localFile, mediaRoot, saveAsset, type Asset } from "../../lib/media-store";
-import { errorMessage } from "../../lib/yep";
+import { errorMessage } from "../../lib/hybridapi";
 import { withPage } from "../browser";
 import { generateAsset, type GenerateRequest } from "../media";
 
@@ -391,7 +391,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
     if (!ref?.keepAudio || !file?.video) continue;
     const audioPath = `clip-audio-${scene.id}.m4a`;
     try {
-      await ffmpeg(["-y", "-i", path.join(folder.dir, file.path), "-vn", "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "160k", path.join(folder.dir, audioPath)]);
+      await ffmpeg(["-y", ...(await inputArgs(path.join(folder.dir, file.path))), "-vn", "-ac", "2", "-ar", "44100", "-c:a", "aac", "-b:a", "160k", path.join(folder.dir, audioPath)]);
       const durationMs = await mediaDurationMs(path.join(folder.dir, audioPath));
       if (durationMs) clipAudio.set(scene.id, { path: audioPath, durationMs });
     } catch {
@@ -473,7 +473,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
 }
 
 /**
- * Chrome and ffmpeg are the heavy part of a render; making the media is mostly waiting on YepAPI.
+ * Chrome and ffmpeg are the heavy part of a render; making the media is mostly waiting on HybridAPI.
  * Renders are taken from the queue several at a time, and only the drawing waits for a slot.
  */
 let drawing = 0;

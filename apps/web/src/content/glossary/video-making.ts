@@ -1037,7 +1037,7 @@ export const terms: GlossaryTerm[] = [
       ],
     },
     openpromo: {
-      body: 'OpenPromo is an open-source tool that reads your website into a brand profile and turns it into reels, promo videos and tutorials, alongside posts and carousels, on your own YepAPI key.',
+      body: 'OpenPromo is an open-source tool that reads your website into a brand profile and turns it into reels, promo videos and tutorials, alongside posts and carousels, on your own HybridAPI key.',
       href: '/open-source-ai-video-generator',
       label: 'See the open-source video generator',
     },

@@ -23,6 +23,6 @@ export interface EndpointMap {
   '/v1/media/status': { params: { jobId: string }; data: Media.MediaStatusData };
 }
 
-export type YepEndpoint = keyof EndpointMap;
-export type EndpointParams<E extends YepEndpoint> = EndpointMap[E]['params'];
-export type EndpointData<E extends YepEndpoint> = EndpointMap[E]['data'];
+export type HybridEndpoint = keyof EndpointMap;
+export type EndpointParams<E extends HybridEndpoint> = EndpointMap[E]['params'];
+export type EndpointData<E extends HybridEndpoint> = EndpointMap[E]['data'];

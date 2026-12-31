@@ -41,7 +41,7 @@ async function copyText(text: string, fallbackId?: string) {
   }
 }
 
-function YepKeyCard({ settings }: { settings: Me["settings"] }) {
+function HybridKeyCard({ settings }: { settings: Me["settings"] }) {
   const queryClient = useQueryClient();
   const [value, setValue] = useState("");
   const done = () => {
@@ -52,12 +52,12 @@ function YepKeyCard({ settings }: { settings: Me["settings"] }) {
     void queryClient.invalidateQueries({ queryKey: ["usage"] });
   };
   const save = useMutation({
-    mutationFn: () => api("/settings/yepapi-key", { method: "PUT", body: { apiKey: value.trim() } }),
+    mutationFn: () => api("/settings/hybridapi-key", { method: "PUT", body: { apiKey: value.trim() } }),
     onSuccess: done,
   });
   const [confirmRemove, setConfirmRemove] = useState(false);
   const remove = useMutation({
-    mutationFn: () => api("/settings/yepapi-key", { method: "DELETE" }),
+    mutationFn: () => api("/settings/hybridapi-key", { method: "DELETE" }),
     onSuccess: () => {
       setConfirmRemove(false);
       done();
@@ -67,8 +67,8 @@ function YepKeyCard({ settings }: { settings: Me["settings"] }) {
   return (
     <Card>
       <CardHeader
-        title="YepAPI key"
-        description="OpenPromo reads websites and makes media with your own key. You pay YepAPI directly; OpenPromo adds nothing."
+        title="HybridAPI key"
+        description="OpenPromo reads websites and makes media with your own key. You pay HybridAPI directly; OpenPromo adds nothing."
         action={settings.hasYepapiKey ? <Badge tone="pos">Connected</Badge> : <Badge tone="warn">Not set</Badge>}
       />
       <div className="space-y-4 p-4">
@@ -86,7 +86,7 @@ function YepKeyCard({ settings }: { settings: Me["settings"] }) {
         >
           <div className="min-w-64 flex-1">
             <Field label={settings.hasYepapiKey ? "Replace key" : "API key"}>
-              <Input value={value} onChange={(event) => setValue(event.target.value)} type="password" autoComplete="off" placeholder="yep_sk_…" required />
+              <Input value={value} onChange={(event) => setValue(event.target.value)} type="password" autoComplete="off" placeholder="ha_sk_…" required />
             </Field>
           </div>
           <Button type="submit" variant="primary" loading={save.isPending} disabled={!value.trim()}>
@@ -100,12 +100,13 @@ function YepKeyCard({ settings }: { settings: Me["settings"] }) {
         </form>
         <ErrorNote error={save.error} />
         <div className="rounded-md border border-line bg-sunken px-3 py-2.5 text-xs leading-relaxed text-muted">
-          <p className="font-semibold text-ink">No key yet? Start with $5 of free credit.</p>
+          <p className="font-semibold text-ink">No key yet?</p>
           <p className="mt-1">
-            <a href="https://yepapi.com?ref=openpromo" target="_blank" rel="noreferrer" className="font-medium text-ink underline underline-offset-2">
-              Sign up at YepAPI
+            <a href="https://www.hybridapi.com/?ref=openpromo" target="_blank" rel="noreferrer" className="font-medium text-ink underline underline-offset-2">
+              Sign up at HybridAPI
             </a>
-            : for a limited time, new accounts get $5 in free credit, enough to try every tool. Copy the API key from your YepAPI dashboard and paste it above.
+            , top up (from $5), and paste the API key from its dashboard above. AI models unlock with your first top-up; most new accounts also get $5 in free credit. HybridAPI
+            used to be called YepAPI: keys that start with yep_sk_ keep working.
           </p>
         </div>
         <p className="text-xs text-muted">The key is encrypted at rest and never shown again.</p>
@@ -114,7 +115,7 @@ function YepKeyCard({ settings }: { settings: Me["settings"] }) {
         open={confirmRemove}
         onClose={() => setConfirmRemove(false)}
         onConfirm={() => remove.mutate()}
-        title="Remove your YepAPI key?"
+        title="Remove your HybridAPI key?"
         confirmLabel="Remove key"
         danger
         pending={remove.isPending}
@@ -184,7 +185,7 @@ function ApiKeysCard() {
 
   return (
     <Card>
-      <CardHeader title="OpenPromo API keys" description="For the REST API and for connecting AI agents over MCP. Anything a key runs is billed to your YepAPI key." />
+      <CardHeader title="OpenPromo API keys" description="For the REST API and for connecting AI agents over MCP. Anything a key runs is billed to your HybridAPI key." />
       <div className="space-y-4 p-4">
         <form
           className="flex flex-wrap items-end gap-2"
@@ -290,7 +291,7 @@ function UsageCard() {
     <Card>
       <CardHeader
         title="Usage this month"
-        description="What OpenPromo has spent with your key, and what is left on your YepAPI account."
+        description="What OpenPromo has spent with your key, and what is left on your HybridAPI account."
         action={
           <Button size="sm" onClick={() => void balance.refetch()} loading={balance.isFetching} disabled={balance.isPending && !balance.isFetching}>
             {!balance.isFetching && <RefreshCw className="size-3.5" aria-hidden />} Check balance
@@ -300,14 +301,14 @@ function UsageCard() {
       <div className="space-y-4 p-4">
         <div className="grid gap-3 sm:grid-cols-3">
           <Stat
-            label="YepAPI balance"
+            label="HybridAPI balance"
             value={usd(balance.data?.balanceUsd)}
             sub={
               balance.data?.available === false
-                ? "YepAPI does not report it here; see your YepAPI dashboard"
+                ? "HybridAPI does not report it here; see your HybridAPI dashboard"
                 : balance.data
-                  ? `Live from YepAPI, checked ${dateTime(balance.data.checkedAt)}${balance.data.autoTopup ? " · auto top-up on" : ""}`
-                  : "Live from YepAPI"
+                  ? `Live from HybridAPI, checked ${dateTime(balance.data.checkedAt)}${balance.data.autoTopup ? " · auto top-up on" : ""}`
+                  : "Live from HybridAPI"
             }
           />
           <Stat label="Spent" value={usd(total.costUsd)} />
@@ -499,7 +500,7 @@ function DeleteAccountCard() {
   };
   return (
     <Card>
-      <CardHeader title="Delete account" description="Deletes your account, projects, files, keys and usage history for good. Your YepAPI account is not affected." />
+      <CardHeader title="Delete account" description="Deletes your account, projects, files, keys and usage history for good. Your HybridAPI account is not affected." />
       <div className="p-4">
         <Button variant="danger" onClick={() => setOpen(true)}>
           Delete account
@@ -531,7 +532,7 @@ export default function SettingsPage() {
     <>
       <PageHeader title="Settings and usage" description={`Signed in as ${me.data.user.email}`} />
       <div className="space-y-6">
-        <YepKeyCard settings={me.data.settings} />
+        <HybridKeyCard settings={me.data.settings} />
         <UsageCard />
         <BudgetCard settings={me.data.settings} />
         {me.data.links && <AgentCard links={me.data.links} />}

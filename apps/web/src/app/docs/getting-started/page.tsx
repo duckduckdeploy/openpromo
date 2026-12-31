@@ -4,7 +4,7 @@ import { Callout, Step, Steps, Ui } from '@/components/doc-blocks';
 import { DocArticle } from '@/components/doc-page';
 import { getDoc } from '@/content/docs';
 import { pageMeta } from '@/lib/metadata';
-import { SIGN_UP_URL, YEPAPI_URL } from '@/lib/site';
+import { SIGN_UP_URL, HYBRIDAPI_URL } from '@/lib/site';
 
 const slug = 'getting-started';
 const doc = getDoc(slug);
@@ -20,18 +20,20 @@ export default function GettingStartedPage() {
       </p>
       <p>
         OpenPromo is open-source software and charges nothing. The AI work (reading your website, writing, voices, music
-        and AI pictures) runs on your own YepAPI key, and YepAPI bills each call to it. A monthly limit in Settings caps
+        and AI pictures) runs on your own HybridAPI key, and HybridAPI bills each call to it. A monthly limit in Settings caps
         what you spend.
       </p>
 
       <Steps>
-        <Step title="Create a YepAPI account">
+        <Step title="Create a HybridAPI account">
           <p>
             Sign up at{' '}
-            <a href={YEPAPI_URL} rel="noopener">
-              yepapi.com
+            <a href={HYBRIDAPI_URL} rel="noopener">
+              hybridapi.com
             </a>{' '}
-            and get $5 in free credit, for a limited time. Then copy your API key from the YepAPI dashboard.
+            and top up, from $5: AI models unlock with your first top-up. Most new accounts also get $5 in free credit, which
+            lasts 45 days. Then copy your API key from the HybridAPI dashboard. HybridAPI was called YepAPI until December
+            2026; older keys, which start with <code>yep_sk_</code>, keep working.
           </p>
         </Step>
         <Step title="Create an OpenPromo account">
@@ -41,7 +43,7 @@ export default function GettingStartedPage() {
         </Step>
         <Step title="Add your key and a spending limit">
           <p>
-            Open <Ui>Settings</Ui>, paste your YepAPI key and save. OpenPromo checks the key and stores it encrypted. Set a
+            Open <Ui>Settings</Ui>, paste your HybridAPI key and save. OpenPromo checks the key and stores it encrypted. Set a
             monthly spending limit on the same page: any call whose price would cross it is refused.
           </p>
         </Step>
@@ -71,7 +73,7 @@ export default function GettingStartedPage() {
 
       <Callout tone="cost" title="When credits run out">
         <p>
-          Paid actions stop until you add credit in your YepAPI account. Your projects, files and edits stay as they are, and
+          Paid actions stop until you add credit in your HybridAPI account. Your projects, files and edits stay as they are, and
           free actions (reading, editing, rendering images from templates) keep working. OpenPromo never tops up for you.
         </p>
       </Callout>

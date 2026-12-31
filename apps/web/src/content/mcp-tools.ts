@@ -13,8 +13,8 @@ export const MCP_GROUPS: McpGroup[] = ['Account', 'Projects and brand', 'Ideas',
 
 /** Every tool of the MCP server, in the order the server registers them. */
 export const MCP_TOOLS: McpTool[] = [
-  { name: 'whoami', group: 'Account', does: 'The signed-in user and whether a YepAPI key is connected.', cost: 'Free' },
-  { name: 'get_balance', group: 'Account', does: 'Remaining YepAPI balance, and this month’s spend and limit.', cost: 'Free' },
+  { name: 'whoami', group: 'Account', does: 'The signed-in user and whether a HybridAPI key is connected.', cost: 'Free' },
+  { name: 'get_balance', group: 'Account', does: 'Remaining HybridAPI balance, and this month’s spend and limit.', cost: 'Free' },
   { name: 'get_usage', group: 'Account', does: 'This month’s spend by feature and by day, with the 10 latest calls.', cost: 'Free' },
   { name: 'list_projects', group: 'Projects and brand', does: 'Your projects, one per website, and whether each brand profile is ready.', cost: 'Free' },
   {

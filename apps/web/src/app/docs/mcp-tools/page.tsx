@@ -23,7 +23,7 @@ export default function McpToolsPage() {
       </p>
       <Callout tone="cost" title="What spends">
         <p>
-          Reading and editing by hand are free. Six tools can spend from your YepAPI key: <code>create_project</code>,{' '}
+          Reading and editing by hand are free. Six tools can spend from your HybridAPI key: <code>create_project</code>,{' '}
           <code>refresh_brand</code>, <code>generate_ideas</code>, <code>create_creation</code>,{' '}
           <code>chat_edit_creation</code> and <code>render_creation</code>.
           Prices are typical figures from the tool descriptions; your monthly limit refuses any call that would cross it.

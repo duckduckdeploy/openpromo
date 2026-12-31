@@ -33,7 +33,7 @@ export interface Comparison {
 /** Rows every comparison shares: what OpenPromo is, whoever it is compared with. */
 const SOURCE = 'Open source, MIT license';
 const RUNS = 'Your own server with Docker, or the hosted app';
-const PAYS = 'Free software; you pay your own YepAPI usage, under a monthly limit you set';
+const PAYS = 'Free software; you pay your own HybridAPI usage, under a monthly limit you set';
 const FILES = 'Your database and media folder when self-hosted';
 
 /** The differences that hold against every closed, hosted tool. */
@@ -43,7 +43,7 @@ const OPEN = {
 };
 const SPEND = {
   title: 'You control the spending',
-  body: 'There is no plan to outgrow. AI calls are billed to your own YepAPI key, every call is logged with its price, and a monthly limit refuses any call that would cross it.',
+  body: 'There is no plan to outgrow. AI calls are billed to your own HybridAPI key, every call is logged with its price, and a monthly limit refuses any call that would cross it.',
 };
 const GROUNDED = {
   title: 'Built from your website, with sources',
@@ -90,7 +90,7 @@ export const comparisons: Comparison[] = [
       {
         question: 'Is OpenPromo a free Canva alternative?',
         answer: [
-          'OpenPromo is open source and free to self-host, and the hosted app costs nothing today. AI work runs on your own YepAPI key, billed per use, so you pay only for what you make.',
+          'OpenPromo is open source and free to self-host, and the hosted app costs nothing today. AI work runs on your own HybridAPI key, billed per use, so you pay only for what you make.',
         ],
       },
       {
@@ -214,7 +214,7 @@ export const comparisons: Comparison[] = [
       {
         question: 'How does OpenPromo pricing compare with Creatify pricing?',
         answer: [
-          'OpenPromo has no plans or credits of its own. The software is free to self-host, and the hosted app costs nothing today. AI work is billed per use to your own YepAPI key: a 30-second reel is about $0.15 to $0.50. See [pricing](/pricing).',
+          'OpenPromo has no plans or credits of its own. The software is free to self-host, and the hosted app costs nothing today. AI work is billed per use to your own HybridAPI key: a 30-second reel is about $0.15 to $0.50. See [pricing](/pricing).',
         ],
       },
       {
@@ -250,7 +250,7 @@ export const comparisons: Comparison[] = [
       {
         question: 'How does OpenPromo pricing compare with Predis AI pricing?',
         answer: [
-          'OpenPromo is free to self-host. The hosted app costs nothing today (limits may come later, depending on funding), and AI work is billed per use to your own YepAPI key. Writing a post costs about $0.02 to $0.08 and rendering it from a template is free.',
+          'OpenPromo is free to self-host. The hosted app costs nothing today (limits may come later, depending on funding), and AI work is billed per use to your own HybridAPI key. Writing a post costs about $0.02 to $0.08 and rendering it from a template is free.',
         ],
       },
       {

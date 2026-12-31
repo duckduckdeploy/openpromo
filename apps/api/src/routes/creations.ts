@@ -9,7 +9,7 @@ import { dispatch } from "../jobs/dispatch";
 import { requireProject, requireUser } from "../lib/context";
 import { AppError, badRequest, conflict, isUniqueViolation, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { env } from "../env";
-import { getYep } from "../lib/yep";
+import { getHybridApi } from "../lib/hybridapi";
 import { backfillRecipes, chatEdit } from "../services/chat-editor";
 import { writeFromTemplate } from "../services/template-writer";
 import { writeCreation, writeIdeas, type AssetSummary } from "../services/writer";
@@ -102,8 +102,8 @@ export async function creationRoutes(app: FastifyInstance) {
       request.body ?? {},
     );
     const existing = await dataDb.select({ title: schema.ideas.title }).from(schema.ideas).where(eq(schema.ideas.projectId, project.id)).limit(60);
-    const yep = await getYep({ userId: user.id, projectId: project.id, feature: "ideas" });
-    const { ideas, costUsd } = await writeIdeas(yep, { brand, ...input, avoidTitles: existing.map((e) => e.title) });
+    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: "ideas" });
+    const { ideas, costUsd } = await writeIdeas(hybrid, { brand, ...input, avoidTitles: existing.map((e) => e.title) });
     const rows = ideas.length
       ? await dataDb
           .insert(schema.ideas)
@@ -207,9 +207,9 @@ export async function creationRoutes(app: FastifyInstance) {
     }
     if (!brief && !template) throw badRequest("Give a brief, pick an idea or pick a template.");
 
-    const yep = await getYep({ userId: user.id, projectId: project.id, feature: `write.${input.type}` });
+    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: `write.${input.type}` });
     const draft = { brand, type: input.type, format, assets: await assetSummaries(project.id), brief, voice: input.voice, allowGenerated: input.allowGenerated };
-    const written = template ? await writeFromTemplate(yep, { ...draft, templateId: template.id }) : await writeCreation(yep, draft);
+    const written = template ? await writeFromTemplate(hybrid, { ...draft, templateId: template.id }) : await writeCreation(hybrid, draft);
     const caption = idea && !written.caption.trim() ? `${idea.caption}\n\n${idea.hashtags.map((h) => `#${h}`).join(" ")}` : written.caption;
     const checks = checkCreation({ type: input.type, spec: written.spec, brand, pages: await pageTexts(project.id), caption });
     const [creation] = await dataDb
@@ -241,7 +241,7 @@ export async function creationRoutes(app: FastifyInstance) {
       }),
       request.body,
     );
-    const yep = await getYep({ userId: user.id, projectId: project.id, feature: "write.chat" });
+    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: "write.chat" });
     const spec = creationSpec.parse(creation.spec);
     const made = await dataDb
       .select({ target: schema.mediaJobs.target, kind: schema.mediaJobs.kind, model: schema.mediaJobs.model, prompt: schema.mediaJobs.prompt, assetId: schema.mediaJobs.assetId, params: schema.mediaJobs.params })
@@ -249,7 +249,7 @@ export async function creationRoutes(app: FastifyInstance) {
       .where(and(eq(schema.mediaJobs.creationId, creation.id), eq(schema.mediaJobs.status, "done")))
       .orderBy(desc(schema.mediaJobs.createdAt));
     backfillRecipes(spec, made);
-    const result = await chatEdit(yep, { brand, spec, message: input.message, history: input.history });
+    const result = await chatEdit(hybrid, { brand, spec, message: input.message, history: input.history });
     const checks = checkCreation({ type: creation.type, spec: result.spec, brand, pages: await pageTexts(project.id), caption: creation.caption });
     // Checked again on the write: a render or another edit may have come in while the model was answering.
     const [updated] = await dataDb
@@ -364,7 +364,7 @@ export async function creationRoutes(app: FastifyInstance) {
     const [active] = await dataDb.select({ id: schema.renders.id }).from(schema.renders).where(and(eq(schema.renders.creationId, creation.id), inArray(schema.renders.status, ["queued", "running"]))).limit(1);
     if (active) throw conflict("This creation is already rendering.");
     // Spend happens in the job; a key is needed before queuing anything.
-    await getYep({ userId: user.id, projectId: project.id, feature: "render", freeOnly: true });
+    await getHybridApi({ userId: user.id, projectId: project.id, feature: "render", freeOnly: true });
     const [render] = await dataDb
       .insert(schema.renders)
       .values({ projectId: project.id, creationId: creation.id, format, quality: input.quality })

@@ -70,12 +70,12 @@ export const videoFaqs: Faq[] = [
   {
     question: 'Is it an open-source video generator without AI?',
     answer: [
-      'Partly. The layouts, text and rendering are plain templates that need no AI. AI writes the script and makes the voice and music, and optional pictures and clips, through your own YepAPI key.',
+      'Partly. The layouts, text and rendering are plain templates that need no AI. AI writes the script and makes the voice and music, and optional pictures and clips, through your own HybridAPI key.',
     ],
   },
   {
     question: 'Which AI models does it use?',
-    answer: ['Models for writing, voice, music, pictures and clips are called through YepAPI with your own key. Each call is logged with its price in Settings and usage.'],
+    answer: ['Models for writing, voice, music, pictures and clips are called through HybridAPI with your own key. Each call is logged with its price in Settings and usage.'],
   },
   {
     question: 'How long does a render take?',

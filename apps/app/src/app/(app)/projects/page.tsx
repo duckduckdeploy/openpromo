@@ -50,12 +50,12 @@ function AddWebsite({ autoFocus }: { autoFocus?: boolean }) {
         </Button>
       </form>
       <p className="mt-2 text-xs text-muted">
-        OpenPromo reads the site (a handful of pages, about $0.05–0.15 of YepAPI credit) and builds a brand profile: what you sell, who for, your voice, colours, fonts and logo.
+        OpenPromo reads the site (a handful of pages, about $0.05–0.15 of HybridAPI credit) and builds a brand profile: what you sell, who for, your voice, colours, fonts and logo.
         {needsKey && (
           <>
             {" "}
             <Link href="/settings" className="font-medium text-accent-text underline underline-offset-2">
-              Add your YepAPI key first.
+              Add your HybridAPI key first.
             </Link>
           </>
         )}

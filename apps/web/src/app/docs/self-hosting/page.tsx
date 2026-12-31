@@ -101,7 +101,7 @@ export default function SelfHostingPage() {
         <Step title="Set two secrets">
           <CodeBlock label="Terminal" code={secrets} />
           <p>
-            <code>AUTH_SECRET</code> signs sign-in sessions. <code>ENCRYPTION_KEY</code> encrypts the YepAPI keys you
+            <code>AUTH_SECRET</code> signs sign-in sessions. <code>ENCRYPTION_KEY</code> encrypts the HybridAPI keys you
             store; keep a copy somewhere safe, because they cannot be read without it.
           </p>
           <CodeBlock label="Terminal" code={secretsGenerate} />
@@ -192,7 +192,7 @@ export default function SelfHostingPage() {
       <h2 id="backup">Backups</h2>
       <CodeBlock label="Terminal" code={backup} />
       <p>
-        Keep <code>.env</code> with your backups: the stored YepAPI keys cannot be read without the same{' '}
+        Keep <code>.env</code> with your backups: the stored HybridAPI keys cannot be read without the same{' '}
         <code>ENCRYPTION_KEY</code>. On a server, run the backup commands nightly with cron and copy the files off the
         machine.
       </p>
@@ -223,7 +223,7 @@ export default function SelfHostingPage() {
       <p>
         <code>pnpm dev</code> runs the API on <code>:4100</code>, the dashboard on <code>:3200</code> and the site on{' '}
         <code>:3101</code> with live reload. <code>pnpm typecheck</code> and <code>pnpm test</code> run the checks; the
-        tests need no database or network, because they use an in-memory Postgres and a stand-in for YepAPI.
+        tests need no database or network, because they use an in-memory Postgres and a stand-in for HybridAPI.
       </p>
 
       <h2 id="next">Connect your agent next</h2>

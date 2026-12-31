@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { dataDb, schema } from "../src/db";
-import { readyUser, signUp, YEP_KEY } from "./client";
+import { readyUser, signUp, HYBRID_KEY } from "./client";
 import { harness } from "./harness";
 
 /** A small bakery website: a logo, brand colours, a Google font, nav links and product data. */
@@ -58,7 +58,7 @@ async function ingest(projectId: string) {
 }
 
 describe("brand profile", () => {
-  it("needs a YepAPI key before a website can be added", async () => {
+  it("needs a HybridAPI key before a website can be added", async () => {
     const { api } = await signUp();
     const res = await api.post("/projects", { url: siteUrl });
     expect(res.status).toBe(400);
@@ -73,7 +73,7 @@ describe("brand profile", () => {
 
   it("reads a website into a brand profile: colours, fonts, logo, pages, screenshots and grounded points", { timeout: 120_000 }, async () => {
     const { api } = await signUp();
-    await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
+    await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     const created = await api.ok<{ id: string; brandStatus: string }>("POST", "/projects", { url: siteUrl });
     expect(created.brandStatus).toBe("ingesting");
     expect(harness.enqueued.at(-1)).toEqual({ name: "brand.ingest", data: { projectId: created.id } });
@@ -115,7 +115,7 @@ describe("brand profile", () => {
 
   it("keeps fields edited by hand when the site is read again", { timeout: 120_000 }, async () => {
     const { api } = await signUp();
-    await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
+    await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     const created = await api.ok<{ id: string }>("POST", "/projects", { url: siteUrl });
     await ingest(created.id);
     const { brand } = await api.ok("GET", `/projects/${created.id}`);
@@ -138,12 +138,12 @@ describe("brand profile", () => {
 
   it("records a failure on the project instead of losing it", { timeout: 60_000 }, async () => {
     const { api } = await signUp();
-    await api.ok("PUT", "/settings/yepapi-key", { apiKey: YEP_KEY });
+    await api.ok("PUT", "/settings/hybridapi-key", { apiKey: HYBRID_KEY });
     const created = await api.ok<{ id: string }>("POST", "/projects", { url: siteUrl });
     harness.fake.failures.set("/v1/ai/chat", [{ status: 402, code: "NO_CREDITS" }]);
     await expect(ingest(created.id)).rejects.toBeTruthy();
     const [row] = await dataDb.select().from(schema.projects).where(eq(schema.projects.id, created.id));
     expect(row?.brandStatus).toBe("failed");
-    expect(row?.brandError).toMatch(/out of credits/);
+    expect(row?.brandError).toMatch(/cannot pay for this/);
   });
 });

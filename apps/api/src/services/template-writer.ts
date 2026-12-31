@@ -14,7 +14,7 @@ import {
   type SceneLayout,
 } from "@openpromo/shared";
 import { readingSeconds } from "@openpromo/render";
-import type { YepApi } from "@openpromo/yepapi";
+import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, TEXT_MODELS } from "../lib/ai";
 import { AppError } from "../lib/errors";
@@ -137,7 +137,7 @@ function layoutFor(t: PromoTemplate, written: SceneLayout): SceneLayout {
 }
 
 export async function writeFromTemplate(
-  yep: YepApi,
+  hybrid: HybridApi,
   input: DraftInput & { templateId: string },
 ): Promise<{ title: string; caption: string; spec: CreationSpec; costUsd: number }> {
   const template = getTemplate(input.templateId);
@@ -168,7 +168,7 @@ export async function writeFromTemplate(
   let problems: string[] = [];
   // One retry when the draft is unusable: too few scenes for the template, or AI scenes with nothing to draw.
   for (let attempt = 0; attempt < 2; attempt++) {
-    const result = await chatJson(yep, { model: TEXT_MODELS.write, system, user: user + note, schema: writtenTemplateCreation, name: "creation", temperature: 0.8, maxTokens: 14000 });
+    const result = await chatJson(hybrid, { model: TEXT_MODELS.write, system, user: user + note, schema: writtenTemplateCreation, name: "creation", temperature: 0.8, maxTokens: 14000 });
     costUsd += result.costUsd;
     data = result.data;
     problems = draftProblems(template, input.type, data);

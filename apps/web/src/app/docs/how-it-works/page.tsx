@@ -106,7 +106,7 @@ export default function HowItWorksPage() {
 
       <h2 id="storage">What is stored, and where</h2>
       <p>
-        Accounts, encrypted YepAPI keys, API keys and the usage log live in one Postgres database; projects, brand profiles,
+        Accounts, encrypted HybridAPI keys, API keys and the usage log live in one Postgres database; projects, brand profiles,
         ideas, creations and renders in a second one. Files live in a media folder (<code>MEDIA_DIR</code>, a Docker volume when
         self-hosted) and are served only to their owner. See <Link href="/docs/self-hosting">Self-hosting</Link>.
       </p>

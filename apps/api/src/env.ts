@@ -20,7 +20,8 @@ const schema = z.object({
   ENCRYPTION_KEY: z
     .string()
     .refine((v) => Buffer.from(v, "base64").length === 32, "ENCRYPTION_KEY must be 32 bytes, base64-encoded"),
-  YEPAPI_BASE_URL: z.string().url().default("https://api.yepapi.com"),
+  // HybridAPI was called YepAPI until December 2026, and this YEPAPI_BASE_URL. That name still works, see below.
+  HYBRIDAPI_BASE_URL: z.string().url().default("https://api.hybridapi.com"),
   // Set to "false" to run the HTTP server without the background worker.
   RUN_WORKER: z.enum(["true", "false"]).default("true"),
   // Proxies in front of the API whose X-Forwarded-For is trusted for the client's address. 0 by
@@ -58,7 +59,8 @@ const schema = z.object({
   INGEST_MAX_PAGES: z.coerce.number().int().min(1).max(50).default(8),
 });
 
-const parsed = schema.safeParse(process.env);
+const { YEPAPI_BASE_URL, ...variables } = process.env;
+const parsed = schema.safeParse(YEPAPI_BASE_URL && !variables.HYBRIDAPI_BASE_URL ? { ...variables, HYBRIDAPI_BASE_URL: YEPAPI_BASE_URL } : variables);
 if (!parsed.success) {
   const lines = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`);
   console.error(`Invalid environment:\n${lines.join("\n")}\nSee .env.example.`);

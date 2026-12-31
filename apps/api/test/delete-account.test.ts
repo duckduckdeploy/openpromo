@@ -6,7 +6,7 @@ import { dataDb, db, schema } from "../src/db";
 import { mediaRoot, saveAsset } from "../src/lib/media-store";
 import { client, readyUser } from "./client";
 
-const file = (projectId: string) => saveAsset({ projectId, source: "upload", role: "photo", name: "x", bytes: Buffer.from("x"), mime: "text/vtt" });
+const file = (projectId: string) => saveAsset({ projectId, source: "render", role: "photo", name: "x", bytes: Buffer.from("x"), mime: "text/vtt" });
 
 it("deletes the account, its projects and files after checking the password, and nobody else's", async () => {
   const leaving = await readyUser();

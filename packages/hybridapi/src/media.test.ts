@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createYepApi } from './client';
-import { isYepApiError, type YepApiError } from './errors';
+import { createHybridApi } from './client';
+import { isHybridApiError, type HybridApiError } from './errors';
 import { runMediaJob } from './media-job';
 import { checkMediaRequest, nearestAspectRatio } from './media-models';
 import { fakeFetch, reply } from './testing';
@@ -10,11 +10,11 @@ const ok = (data: unknown) => reply(200, { ok: true, data });
 const BYTES = [137, 80, 78, 71, 0, 255];
 const BASE64 = Buffer.from(BYTES).toString('base64');
 
-async function rejection(promise: Promise<unknown>): Promise<YepApiError> {
+async function rejection(promise: Promise<unknown>): Promise<HybridApiError> {
   try {
     await promise;
   } catch (error) {
-    if (isYepApiError(error)) return error;
+    if (isHybridApiError(error)) return error;
     throw error;
   }
   throw new Error('expected the call to reject');
@@ -83,9 +83,9 @@ describe('runMediaJob', () => {
       ok({ jobId: 'job-1', status: 'processing' }),
       ok({ jobId: 'job-1', status: 'completed', costUsd: 0.19, result: { image: { mimeType: 'image/png', base64: BASE64 } } }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch });
     const submitted: Array<[string, number]> = [];
-    const result = await runMediaJob(yep, request, {
+    const result = await runMediaJob(hybrid, request, {
       pollMs: 0,
       onSubmitted: (jobId) => {
         submitted.push([jobId, requests.length]);
@@ -95,10 +95,10 @@ describe('runMediaJob', () => {
     // onSubmitted runs once, after the submit and before the first poll.
     expect(submitted).toEqual([['job-1', 1]]);
     expect(requests.map((r) => [r.method, r.url])).toEqual([
-      ['POST', 'https://api.yepapi.com/v1/media/queue'],
-      ['GET', 'https://api.yepapi.com/v1/media/status/job-1'],
-      ['GET', 'https://api.yepapi.com/v1/media/status/job-1'],
-      ['GET', 'https://api.yepapi.com/v1/media/status/job-1'],
+      ['POST', 'https://api.hybridapi.com/v1/media/queue'],
+      ['GET', 'https://api.hybridapi.com/v1/media/status/job-1'],
+      ['GET', 'https://api.hybridapi.com/v1/media/status/job-1'],
+      ['GET', 'https://api.hybridapi.com/v1/media/status/job-1'],
     ]);
     expect(requests[0]?.body).toEqual(request);
     expect(result.jobId).toBe('job-1');
@@ -113,7 +113,7 @@ describe('runMediaJob', () => {
       ok({ jobId: 'job-m', status: 'pending', model: 'google/lyria-3-clip', category: 'music' }),
       ok({ jobId: 'job-m', status: 'completed', costUsd: 0.08, result: { audio: { mimeType: 'audio/mpeg', base64: BASE64 }, text: '<instrumental>' } }),
     );
-    const result = await runMediaJob(createYepApi({ apiKey: KEY, fetch }), { model: 'google/lyria-3-clip', prompt: 'calm' }, { pollMs: 1 });
+    const result = await runMediaJob(createHybridApi({ apiKey: KEY, fetch }), { model: 'google/lyria-3-clip', prompt: 'calm' }, { pollMs: 1 });
     expect(result).toMatchObject({ jobId: 'job-m', costUsd: 0.08, text: '<instrumental>' });
     expect(result.file?.mimeType).toBe('audio/mpeg');
     expect(Array.from(result.file?.bytes ?? [])).toEqual(BYTES);
@@ -125,7 +125,7 @@ describe('runMediaJob', () => {
       ok({ jobId: 'job-9', status: 'completed', costUsd: 0.04, result: { image: { mimeType: 'image/webp', base64: BASE64 } } }),
     );
     let called = false;
-    const result = await runMediaJob(createYepApi({ apiKey: KEY, fetch }), request, {
+    const result = await runMediaJob(createHybridApi({ apiKey: KEY, fetch }), request, {
       jobId: 'job-9',
       pollMs: 1,
       onSubmitted: () => {
@@ -133,7 +133,7 @@ describe('runMediaJob', () => {
       },
     });
     expect(called).toBe(false);
-    expect(requests.every((r) => r.method === 'GET' && r.url === 'https://api.yepapi.com/v1/media/status/job-9')).toBe(true);
+    expect(requests.every((r) => r.method === 'GET' && r.url === 'https://api.hybridapi.com/v1/media/status/job-9')).toBe(true);
     expect(requests).toHaveLength(2);
     expect(result).toMatchObject({ jobId: 'job-9', costUsd: 0.04 });
   });
@@ -145,8 +145,8 @@ describe('runMediaJob', () => {
       outage(),
       ok({ jobId: 'job-o', status: 'completed', costUsd: 0.64, result: { video: { mimeType: 'video/mp4', base64: BASE64 } } }),
     );
-    const yep = createYepApi({ apiKey: KEY, fetch, maxRetries: 0 });
-    const result = await runMediaJob(yep, request, { jobId: 'job-o', pollMs: 1 });
+    const hybrid = createHybridApi({ apiKey: KEY, fetch, maxRetries: 0 });
+    const result = await runMediaJob(hybrid, request, { jobId: 'job-o', pollMs: 1 });
     expect(result).toMatchObject({ jobId: 'job-o', costUsd: 0.64 });
     expect(requests).toHaveLength(3);
   });
@@ -157,7 +157,7 @@ describe('runMediaJob', () => {
       ok({ jobId: 'job-f', status: 'processing' }),
       ok({ jobId: 'job-f', status: 'failed', error: 'Content rejected by safety filter' }),
     );
-    const error = await rejection(runMediaJob(createYepApi({ apiKey: KEY, fetch }), request, { pollMs: 0 }));
+    const error = await rejection(runMediaJob(createHybridApi({ apiKey: KEY, fetch }), request, { pollMs: 0 }));
     expect(error).toMatchObject({ code: 'MEDIA_JOB_FAILED', status: 502, endpoint: '/v1/media/status' });
     expect(error.message).toContain('safety filter');
     expect(requests).toHaveLength(3);
@@ -168,7 +168,7 @@ describe('runMediaJob', () => {
     let called = false;
     const error = await rejection(
       runMediaJob(
-        createYepApi({ apiKey: KEY, fetch }),
+        createHybridApi({ apiKey: KEY, fetch }),
         { model: 'black-forest-labs/flux.2-klein-4b', prompt: 'p', options: { aspectRatio: '4:5' } },
         {
           pollMs: 0,
@@ -188,7 +188,7 @@ describe('runMediaJob', () => {
     const { fetch, requests } = fakeFetch(ok({ jobId: 'never' }));
     const error = await rejection(
       runMediaJob(
-        createYepApi({ apiKey: KEY, fetch }),
+        createHybridApi({ apiKey: KEY, fetch }),
         { model: 'elevenlabs/eleven-v4-turbo', prompt: 'hello', imageData: { mimeType: 'image/png', base64: BASE64 } },
         { pollMs: 0 },
       ),

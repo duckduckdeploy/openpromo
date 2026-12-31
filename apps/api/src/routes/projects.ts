@@ -46,9 +46,9 @@ export function editedPaths(before: BrandProfile, after: BrandProfile): string[]
 }
 
 /** Reading the site spends from the user's key straight away, so a project needs one first. */
-async function requireYepKey(userId: string) {
+async function requireHybridKey(userId: string) {
   const [settings] = await db.select({ key: schema.userSettings.yepapiKeyEnc }).from(schema.userSettings).where(eq(schema.userSettings.userId, userId)).limit(1);
-  if (!settings?.key) throw new AppError(400, "yepapi_key_missing", "Add your YepAPI key in Settings before adding a website.");
+  if (!settings?.key) throw new AppError(400, "yepapi_key_missing", "Add your HybridAPI key in Settings before adding a website.");
 }
 
 async function startIngest(projectId: string, changes: { brand?: BrandProfile } = {}) {
@@ -96,7 +96,7 @@ export async function projectRoutes(app: FastifyInstance) {
   app.post("/projects", async (request, reply) => {
     const user = await requireUser(request);
     const input = parse(z.object({ url: z.string().trim().min(3).max(2000), name: z.string().trim().max(120).optional() }), request.body);
-    await requireYepKey(user.id);
+    await requireHybridKey(user.id);
     const { url, domain } = await websiteOf(input.url);
     const [project] = await dataDb
       .insert(schema.projects)

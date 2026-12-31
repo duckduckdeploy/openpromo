@@ -272,7 +272,7 @@ export default function McpPage() {
 
       <Callout tone="cost" title="How agents spend">
         <p>
-          MCP access costs nothing extra: an agent pays the same YepAPI prices as you do in the app, and each paid tool says
+          MCP access costs nothing extra: an agent pays the same HybridAPI prices as you do in the app, and each paid tool says
           its typical price in its description. The monthly limit in Settings refuses any call whose price would cross it,
           whether it comes from you or an agent. See <Link href="/docs/costs-and-limits">Costs, caching and limits</Link>.
         </p>

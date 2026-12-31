@@ -183,12 +183,12 @@ export const creations = pgTable(
   (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt)],
 );
 
-// ── AI media jobs at YepAPI (images, clips, voice, music) ─────────────────
+// ── AI media jobs at HybridAPI (images, clips, voice, music) ─────────────────
 
 export type MediaJobStatus = "queued" | "running" | "done" | "failed";
 
 /**
- * One YepAPI media generation. Kept so a restart can pick up a job that YepAPI is still working
+ * One HybridAPI media generation. Kept so a restart can pick up a job that HybridAPI is still working
  * on, rather than paying for it twice.
  */
 export const mediaJobs = pgTable(

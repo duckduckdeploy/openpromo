@@ -21,7 +21,7 @@ COPY apps/app/package.json apps/app/
 COPY apps/web/package.json apps/web/
 COPY packages/render/package.json packages/render/
 COPY packages/shared/package.json packages/shared/
-COPY packages/yepapi/package.json packages/yepapi/
+COPY packages/hybridapi/package.json packages/hybridapi/
 RUN --mount=type=cache,id=pnpm,target=/pnpm/store pnpm install --frozen-lockfile
 
 # ── Build the dashboard and the site ─────────────────────────────────────────
