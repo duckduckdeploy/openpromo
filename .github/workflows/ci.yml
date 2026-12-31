@@ -25,6 +25,8 @@ jobs:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      # With a cached pnpm store the install skips Puppeteer's own download step.
+      - run: pnpm --filter @openpromo/api exec puppeteer browsers install
       - run: pnpm typecheck
       # In-memory Postgres and a stand-in for HybridAPI: no services or secrets needed.
       - run: pnpm test
