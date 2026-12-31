@@ -167,7 +167,8 @@ export default function SelfHostingPage() {
       <p>
         Anyone who can open the dashboard can create an account. Once you have made yours, set{' '}
         <code>ALLOW_SIGNUP=false</code> in <code>.env</code> and run the start command again, so strangers cannot use your
-        server. OpenPromo sends no email; if someone forgets their password, this prints a new one:
+        server. To let people reset a forgotten password by email, set <code>SMTP_URL</code> and <code>EMAIL_FROM</code>.
+        Without them, this prints a new password:
       </p>
       <CodeBlock label="On the server" code={resetPassword} />
       <Callout title="Behind Cloudflare or another proxy">
@@ -209,6 +210,8 @@ export default function SelfHostingPage() {
           ['API_BIND, APP_BIND, WEB_BIND', 'Which address each service listens on. 127.0.0.1 by default, so only this machine can reach them.'],
           ['OPENPROMO_HOME', 'With HTTPS: what your main domain opens. "dashboard" by default, or "site" for OpenPromo\'s public site.'],
           ['ALLOW_SIGNUP', 'Set to false to stop new accounts being made. true by default.'],
+          ['SMTP_URL', 'Your mail server, for password reset emails: smtps://user:password@smtp.example.com:465. Unset: no email is sent.'],
+          ['EMAIL_FROM', 'The sender of those emails, on a domain your mail server may send for.'],
           ['POSTGRES_PASSWORD', 'The database password. Set a long one of letters and digits before the first start.'],
         ]}
       />

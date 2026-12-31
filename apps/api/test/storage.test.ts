@@ -5,7 +5,7 @@ import { afterAll, describe, expect, it, vi } from "vitest";
 // and wired into the environment before the app (and its env) is imported.
 const s3 = await vi.hoisted(async () => {
   const { createServer: create } = await import("node:http");
-  const objects = new Map<string, { body: Buffer; type: string }>();
+  const objects = new Map<string, { body: Buffer; type: string; disposition?: string }>();
   const server = create((req, res) => {
     const url = new URL(req.url ?? "/", "http://s3.local");
     const [, bucket, ...rest] = url.pathname.split("/");
@@ -19,7 +19,7 @@ const s3 = await vi.hoisted(async () => {
     if (req.method === "PUT") {
       const chunks: Buffer[] = [];
       req.on("data", (c) => chunks.push(c)).on("end", () => {
-        objects.set(key, { body: Buffer.concat(chunks), type: String(req.headers["content-type"]) });
+        objects.set(key, { body: Buffer.concat(chunks), type: String(req.headers["content-type"]), disposition: req.headers["content-disposition"] });
         res.writeHead(200).end();
       });
       return;
@@ -68,6 +68,10 @@ describe("object storage and CDN", () => {
     const download = await api.request("GET", `/api/assets/${asset.id}/file?download=1`);
     expect(download.status).toBe(200);
     expect(download.headers["content-disposition"]).toContain("attachment");
+
+    // An SVG can carry scripts: opened at its CDN address it downloads instead of running.
+    const svg = await saveAsset({ projectId: project.id, source: "render", role: "logo", name: "Logo", bytes: Buffer.from("<svg xmlns='http://www.w3.org/2000/svg'/>"), mime: "image/svg+xml" });
+    expect([s3.objects.get(svg.path)?.disposition, s3.objects.get(asset.path)?.disposition]).toEqual(["attachment", undefined]);
 
     await api.ok("DELETE", `/projects/${project.id}`);
     expect([...s3.objects.keys()].some((k) => k.startsWith(`${project.id}/`))).toBe(false);

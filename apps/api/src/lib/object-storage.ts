@@ -34,13 +34,21 @@ async function check(response: Response, what: string): Promise<Response> {
   throw new Error(`Object storage ${what} failed: HTTP ${response.status} ${body.slice(0, 200)}`);
 }
 
-/** Uploads a file. Files never change once written, so caches may keep them for a year. */
+/**
+ * Uploads a file. Files never change once written, so caches may keep them for a year. An SVG can
+ * carry scripts, which a CDN would run if someone opened its address: it downloads instead. Pages
+ * still show it as an image.
+ */
 export async function putObject(key: string, bytes: Uint8Array, mime: string): Promise<void> {
   await check(
     await s3().fetch(objectUrl(key), {
       method: "PUT",
       body: bytes,
-      headers: { "content-type": mime, "cache-control": "public, max-age=31536000, immutable" },
+      headers: {
+        "content-type": mime,
+        "cache-control": "public, max-age=31536000, immutable",
+        ...(mime === "image/svg+xml" ? { "content-disposition": "attachment" } : {}),
+      },
     }),
     `upload of ${key}`,
   );

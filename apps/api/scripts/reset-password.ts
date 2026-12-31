@@ -1,6 +1,6 @@
 /**
- * Sets a new password for an account whose owner is locked out. OpenPromo sends no email, so
- * whoever runs the server does this:
+ * Sets a new password for an account whose owner is locked out, on an install that sends no email
+ * (SMTP_URL is not set):
  *
  *   docker compose exec api node_modules/.bin/tsx scripts/reset-password.ts person@example.com
  *

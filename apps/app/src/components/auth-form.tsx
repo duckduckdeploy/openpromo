@@ -48,6 +48,13 @@ export function AuthForm({ mode }: { mode: "sign-in" | "sign-up" }) {
       <Field label="Password" hint={isSignUp ? "At least 8 characters." : undefined}>
         <Input name="password" type="password" autoComplete={isSignUp ? "new-password" : "current-password"} required minLength={8} />
       </Field>
+      {!isSignUp && (
+        <p className="text-right text-[13px]">
+          <Link href="/forgot-password" className="text-muted underline underline-offset-2 hover:text-ink">
+            Forgot your password?
+          </Link>
+        </p>
+      )}
       <ErrorNote error={error} />
       <Button type="submit" variant="primary" loading={pending} className="w-full">
         {isSignUp ? "Create account" : "Sign in"}
