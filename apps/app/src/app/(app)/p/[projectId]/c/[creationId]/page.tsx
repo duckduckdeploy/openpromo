@@ -416,7 +416,7 @@ export default function CreationEditor() {
                       </span>
                       {isVideo && <span>{(s.durationMs / 1000).toFixed(1)}s</span>}
                     </p>
-                    <p className="mt-0.5 line-clamp-2 text-[13px]">{s.text.headline || s.text.stat || s.narration || "—"}</p>
+                    <p className="mt-0.5 line-clamp-2 text-[13px]">{s.text.headline || s.text.stat || s.narration || s.dialogue || "—"}</p>
                   </button>
                 </li>
               ))}

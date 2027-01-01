@@ -1,5 +1,5 @@
-import { checkCreation } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, type CreationSpec, estimateSpecUsd, sceneRefs } from "@openpromo/shared";
+import { checkCreation, readingSeconds } from "@openpromo/render";
+import { CREATION_TYPES, creationSpec, type CreationSpec, estimateSpecUsd, sceneRefs, spokenSeconds } from "@openpromo/shared";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import { badRequest, notFound } from "../lib/errors";
@@ -23,6 +23,7 @@ export async function createPresenter(project: Project, userId: string, input: N
   if (photo.kind !== "image" || photo.mime === "image/svg+xml") throw badRequest("Choose a photo of a person (PNG, JPEG or WebP).");
 
   const cta = brand.positioning.ctas[0] ?? "";
+  const ending = { headline: brand.identity.tagline || brand.identity.name, cta };
   const spec = creationSpec.parse({
     scenes: [
       {
@@ -30,10 +31,10 @@ export async function createPresenter(project: Project, userId: string, input: N
         layout: "full",
         text: {},
         dialogue: input.script,
-        durationMs: 30_000,
+        durationMs: Math.min(30_000, Math.round(spokenSeconds(input.script) * 1000)),
         media: { keepAudio: true, generate: { kind: "video", prompt: "Speaks to the camera, friendly and natural, with small nods and steady eye contact", speaks: true, sourceAssetId: photo.id } },
       },
-      { id: "s2", layout: "cta", text: { headline: brand.identity.tagline || brand.identity.name, cta }, durationMs: 2500 },
+      { id: "s2", layout: "cta", text: ending, durationMs: Math.max(2500, Math.ceil(readingSeconds({ text: { eyebrow: "", body: "", stat: "", bullets: [], attribution: "", ...ending } }) * 10) * 100) },
     ],
     audio: { voice: { voice: input.voice ?? null } },
     posterSceneId: "s1",

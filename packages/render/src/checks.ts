@@ -148,7 +148,7 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
     if (last && !last.text.cta.trim() && last.layout !== "cta") {
       checks.push({ id: "cta-missing", level: "warning", message: "The video ends without a call to action.", target: last.id });
     }
-    if (spec.audio.voice.enabled && !spec.scenes.some((s) => s.narration.trim())) {
+    if (spec.audio.voice.enabled && !spec.scenes.some((s) => s.narration.trim() || s.dialogue.trim())) {
       checks.push({ id: "voice-empty", level: "warning", message: "Voiceover is on but no scene has narration." });
     }
   }

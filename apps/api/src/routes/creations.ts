@@ -3,7 +3,7 @@ import { NARRATOR_VOICES } from "../services/template-writer";
 import { createPresenter } from "../services/presenter";
 import { dayBriefs, occasionBrief, occasionsOf } from "../services/dates";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat, addDays, sayAgain, speakerOf } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat, addDays, sayAgain, sceneRefs, speakerOf } from "@openpromo/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -324,6 +324,8 @@ export async function creationRoutes(app: FastifyInstance) {
     const brand = readyBrand(project);
     const ids = new Set<string>();
     if (brand.visual.logoAssetId) ids.add(brand.visual.logoAssetId);
+    // A presenter whose clip is not made yet is shown as the photo.
+    for (const ref of creation.spec.scenes.flatMap(sceneRefs)) if (ref.generate?.speaks) ref.assetId = ref.generate.sourceAssetId;
     for (const s of creation.spec.scenes) for (const ref of [s.media, s.background]) if (ref?.assetId) ids.add(ref.assetId);
     const rows = ids.size ? await dataDb.select({ id: schema.assets.id, kind: schema.assets.kind }).from(schema.assets).where(and(eq(schema.assets.projectId, project.id), inArray(schema.assets.id, [...ids]))) : [];
     const files = Object.fromEntries(rows.map((r) => [r.id, { path: `/api/assets/${r.id}/file`, video: r.kind === "video" }]));

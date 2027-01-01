@@ -40,7 +40,8 @@ describe("talking presenter", () => {
 
     const made = await api.ok("POST", url, { ...ask, consent: true, voice: "alice" });
     expect(made).toMatchObject({ type: "reel", format: "story", status: "ready", spec: { audio: { voice: { voice: "alice" } }, scenes: [{ dialogue: SCRIPT, media: { generate: { speaks: true, sourceAssetId: photo.id } } }, { layout: "cta" }] } });
-    expect(made.checks.filter((c: any) => c.level === "error")).toEqual([]);
+    expect(made.checks).toEqual([]);
+    expect((await api.get(`/creations/${made.id}/preview`)).status).toBe(200);
     const [row] = await dataDb.select().from(schema.assets).where(eq(schema.assets.id, photo.id));
     expect(row!.meta.speakingConsent).toMatchObject({ by: userId });
   });
