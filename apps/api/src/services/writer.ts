@@ -80,13 +80,13 @@ export type DraftIdea = z.infer<typeof ideasSchema>["ideas"][number];
 
 export async function writeIdeas(
   hybrid: HybridApi,
-  input: { brand: BrandProfile; count: number; goal?: IdeaGoal; channel?: string; type?: CreationType; notes?: string; avoidTitles?: string[] },
+  input: { brand: BrandProfile; count: number; goal?: IdeaGoal; channel?: string; type?: CreationType; types?: CreationType[]; notes?: string; avoidTitles?: string[] },
 ): Promise<{ ideas: DraftIdea[]; costUsd: number }> {
   const asks = [
     `Write ${input.count} distinct social media post ideas for this business.`,
     input.goal ? `Goal: ${IDEA_GOALS[input.goal]}.` : "Mix goals: launches, offers, education, social proof, feature spotlights and behind the scenes, as the profile supports.",
     input.channel ? `Channel: ${input.channel}.` : "Spread them over Instagram, TikTok, LinkedIn and YouTube Shorts as suits each idea.",
-    input.type ? `Every idea is made as a ${CREATION_TYPES[input.type].label.toLowerCase()}.` : "Choose the best format for each: image, carousel, reel, promo video or tutorial.",
+    input.types?.length ? `Use only these formats, mixed: ${input.types.map((t) => CREATION_TYPES[t].label.toLowerCase()).join(", ")}.` : input.type ? `Every idea is made as a ${CREATION_TYPES[input.type].label.toLowerCase()}.` : "Choose the best format for each: image, carousel, reel, promo video or tutorial.",
     input.notes ? `Notes from the business: ${input.notes}` : "",
     input.avoidTitles?.length ? `Do not repeat these existing ideas: ${input.avoidTitles.slice(0, 40).join("; ")}` : "",
   ]
@@ -102,7 +102,7 @@ export async function writeIdeas(
   });
   const known = new Set(input.brand.positioning.points.map((p) => p.id));
   return {
-    ideas: data.ideas.filter((idea) => idea.title.trim() && idea.hook.trim()).slice(0, input.count).map((idea) => ({ ...idea, hashtags: idea.hashtags.map((h) => h.replace(/^#/, "")).slice(0, 10), pointIds: idea.pointIds.filter((id) => known.has(id)) })),
+    ideas: data.ideas.filter((idea) => idea.title.trim() && idea.hook.trim()).slice(0, input.count).map((idea, i) => ({ ...idea, type: input.types?.length && !input.types.includes(idea.type) ? input.types[i % input.types.length]! : idea.type, hashtags: idea.hashtags.map((h) => h.replace(/^#/, "")).slice(0, 10), pointIds: idea.pointIds.filter((id) => known.has(id)) })),
     costUsd,
   };
 }

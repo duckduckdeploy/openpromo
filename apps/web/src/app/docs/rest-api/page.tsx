@@ -272,6 +272,17 @@ export default function RestApiPage() {
           ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
+          ['GET /api/projects/:id/plan', <span key="pg">How far the newest run of “Make a month” is. With <code>from</code>, <code>to</code> and <code>perWeek</code>: the free posting days and the price.</span>],
+          [
+            'POST /api/projects/:id/plan',
+            <span key="pp">
+              Write an idea and a draft for every free posting day, in the background. Body: {code('{ "from", "to", "perWeek"?, "types"?: [], "channel"?, "notes"?, "maxUsd" }')}.
+              Nothing is started that could go over <code>maxUsd</code>. Answers <code>202</code>.
+            </span>,
+          ],
+          ['POST /api/plans/:id/stop', 'Start nothing more. What was written stays.'],
+          ['GET /api/projects/:id/renders/estimate', <span key="re">What rendering the planned creations of some days costs. Query: <code>from</code>, <code>to</code>, <code>mediaQuality</code>.</span>],
+          ['POST /api/projects/:id/renders', <span key="rm">Render them. Body: {code('{ "from", "to", "mediaQuality"?, "maxUsd" }')}. Refused if the price is now higher than <code>maxUsd</code>.</span>],
           [
             'POST /api/projects/:id/approvals',
             <span key="ap">
