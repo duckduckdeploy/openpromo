@@ -19,3 +19,7 @@ updates:
   - package-ecosystem: docker-compose
     directory: /
     schedule: { interval: weekly }
+    # A new Postgres major version cannot open data files made by an older one.
+    ignore:
+      - dependency-name: postgres
+        update-types: [version-update:semver-major]
