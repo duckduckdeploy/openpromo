@@ -11,6 +11,7 @@ import { oauthPublicRoutes, oauthSessionRoutes } from "./routes/oauth";
 import { assetRoutes } from "./routes/assets";
 import { calendarRoutes } from "./routes/calendar";
 import { creationRoutes } from "./routes/creations";
+import { exportRoutes } from "./routes/export";
 import { projectRoutes } from "./routes/projects";
 
 export async function buildApp(): Promise<FastifyInstance> {
@@ -101,6 +102,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await api.register(assetRoutes);
       await api.register(creationRoutes);
       await api.register(calendarRoutes);
+      await api.register(exportRoutes);
       await api.register(oauthSessionRoutes);
     },
     { prefix: "/api" },

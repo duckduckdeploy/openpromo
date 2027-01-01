@@ -2,7 +2,7 @@
 
 import { CREATION_TYPES } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Lightbulb, Wand2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Lightbulb, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useState } from "react";
@@ -10,7 +10,7 @@ import { CreationStatusBadge } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas } from "@/lib/hooks";
-import { addMonths, firstWeekday, monthGrid, today } from "@/lib/month";
+import { addMonths, firstWeekday, lastDay, monthGrid, today } from "@/lib/month";
 
 /** What is dragged or selected: an entry on the calendar, or one that has no day yet. */
 type Post = Pick<CalendarEntry, "kind" | "id" | "title" | "type"> & { plannedFor: string | null };
@@ -114,6 +114,16 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
       await Promise.all(["calendar", post.kind === "idea" ? "ideas" : "creations"].map((key) => queryClient.invalidateQueries({ queryKey: [key, projectId] })));
     },
   });
+  // Asked for first, so that posts left out of the zip are not missed.
+  const exporting = useMutation({
+    mutationFn: async (of: string) => {
+      const range = { from: `${of}-01`, to: lastDay(of) };
+      const { posts } = await api<{ posts: { title: string; state: string; files: string[] }[] }>(`/projects/${projectId}/export`, { query: range });
+      if (posts.some((p) => p.files.length)) window.location.assign(`/api/projects/${projectId}/export.zip?${new URLSearchParams(range)}`);
+      return { month: of, sent: posts.filter((p) => p.files.length).length, left: posts.filter((p) => !p.files.length) };
+    },
+  });
+  const exported = exporting.data?.month === month ? exporting.data : undefined;
   // While a move is saved, the post is shown where it was dropped.
   const moving = move.isPending ? move.variables : undefined;
   const entries = (calendar.data ?? []).map((e) => (moving?.date && moving.post.id === e.id ? { ...e, plannedFor: moving.date } : e)).filter((e) => !(moving && !moving.date && moving.post.id === e.id));
@@ -176,9 +186,18 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
             Today
           </Button>
         )}
+        <Button size="sm" className="ml-auto" loading={exporting.isPending} onClick={() => exporting.mutate(month)}>
+          <Download className="size-4" aria-hidden /> Export month
+        </Button>
       </div>
+      {exported && (
+        <p role="status" className="mb-4 text-[13px] text-muted">
+          {exported.sent ? `Downloading ${exported.sent} ${exported.sent === 1 ? "post" : "posts"}, with captions and a CSV for scheduling tools.` : "No creation planned this month has a finished render yet."}
+          {exported.left.length > 0 && ` Left out: ${exported.left.map((p) => `${p.title} (${p.state})`).join(", ")}.`}
+        </p>
+      )}
       {selected && <SelectedPost post={selected} projectId={projectId} entry={entries.find((e) => e.id === selected.id)} onMove={(date) => move.mutate({ post: selected, date })} onClose={() => setSelected(null)} />}
-      {(move.error ?? calendar.error) && <ErrorNote error={move.error ?? calendar.error} />}
+      {(move.error ?? calendar.error ?? exporting.error) && <ErrorNote error={move.error ?? calendar.error ?? exporting.error} />}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
         <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">

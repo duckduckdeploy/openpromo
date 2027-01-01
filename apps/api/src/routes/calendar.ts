@@ -3,10 +3,16 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
 import { requireProject, requireUser } from "../lib/context";
-import { badRequest, parse } from "../lib/errors";
+import { parse } from "../lib/errors";
 import { plannedDay } from "./creations";
 
 const MAX_DAYS = 400;
+
+/** Two days and everything between them. */
+export const dayRange = z
+  .object({ from: plannedDay, to: plannedDay })
+  .refine((r) => r.to >= r.from, "The last day is before the first.")
+  .refine((r) => (Date.parse(r.to) - Date.parse(r.from)) / 86_400_000 <= MAX_DAYS, `Ask for at most ${MAX_DAYS} days at a time.`);
 
 export async function calendarRoutes(app: FastifyInstance) {
   /**
@@ -16,9 +22,7 @@ export async function calendarRoutes(app: FastifyInstance) {
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/calendar", async (request) => {
     const user = await requireUser(request);
     const project = await requireProject(user.id, request.params.projectId);
-    const { from, to } = parse(z.object({ from: plannedDay, to: plannedDay }), request.query);
-    if (to < from) throw badRequest("The last day is before the first.");
-    if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > MAX_DAYS) throw badRequest(`Ask for at most ${MAX_DAYS} days at a time.`);
+    const { from, to } = parse(dayRange, request.query);
 
     const { creations, ideas, renders } = schema;
     const [made, open] = await Promise.all([
@@ -41,8 +45,10 @@ export async function calendarRoutes(app: FastifyInstance) {
         ? dataDb
             .selectDistinctOn([renders.creationId], { creationId: renders.creationId, posterAssetId: renders.posterAssetId, outputAssetIds: renders.outputAssetIds })
             .from(renders)
+            .innerJoin(creations, eq(creations.id, renders.creationId))
             .where(and(inArray(renders.creationId, ids), eq(renders.status, "done")))
-            .orderBy(renders.creationId, desc(renders.createdAt))
+            // The post's own size makes a better thumbnail than a banner of it.
+            .orderBy(renders.creationId, desc(eq(renders.format, creations.format)), desc(renders.createdAt))
         : [],
       ideaIds.length ? dataDb.select({ id: ideas.id, channel: ideas.channel }).from(ideas).where(inArray(ideas.id, ideaIds)) : [],
     ]);

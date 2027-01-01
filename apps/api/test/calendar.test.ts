@@ -25,6 +25,7 @@ describe("the content calendar", () => {
     await dataDb.insert(schema.renders).values([
       { projectId, creationId: creation.id, format: "square", status: "done", outputAssetIds: [poster], createdAt: new Date(Date.now() - 1000) },
       { projectId, creationId: creation.id, format: "square", status: "failed" },
+      { projectId, creationId: creation.id, format: "x_header", status: "done", outputAssetIds: [crypto.randomUUID()] },
     ]);
     expect(await january(api, projectId)).toMatchObject([
       { kind: "idea", id: idea.id, channel: "instagram", plannedFor: "2027-01-05" },

@@ -1,0 +1,1 @@
+ALTER TABLE "renders" ADD COLUMN "spec_hash" text;

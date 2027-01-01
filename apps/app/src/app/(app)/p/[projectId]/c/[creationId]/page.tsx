@@ -477,7 +477,15 @@ export default function CreationEditor() {
             </Card>
           )}
           <Card>
-            <CardHeader title="Renders" description={isVideo ? "Each render makes any missing pictures, voice and music first; those are reused next time." : undefined} />
+            <CardHeader title="Renders" description={isVideo ? "Each render makes any missing pictures, voice and music first; those are reused next time." : undefined}
+              action={
+                c.status === "done" && (
+                  <a href={`/api/creations/${c.id}/export.zip`} className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs hover:border-edge">
+                    <Download className="size-3.5" aria-hidden /> All files (.zip)
+                  </a>
+                )
+              }
+            />
             <ul className="divide-y divide-line">
               {c.renders.length === 0 && <li className="px-4 py-3 text-[13px] text-muted">Not rendered yet.</li>}
               {c.renders.slice(0, 10).map((r) => (
