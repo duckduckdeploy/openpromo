@@ -48,6 +48,15 @@ export const docPages: DocPage[] = [
     section: 'Start here',
   },
   {
+    slug: 'posting',
+    title: 'Posting through your own tools',
+    h1: 'Send finished posts to n8n, Zapier or your own code',
+    seoTitle: 'Post from OpenPromo with n8n, Zapier or Make',
+    description:
+      'Hand each finished post to the tool that publishes it: what the signed webhook sends and when, how client approval holds it back, and how to check the signature.',
+    section: 'Start here',
+  },
+  {
     slug: 'self-hosting',
     title: 'Self-hosting',
     h1: 'Self-host OpenPromo with Docker',

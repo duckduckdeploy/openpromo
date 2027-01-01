@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { createHybridApi } from './client';
 import { isHybridApiError, type HybridApiError } from './errors';
 import { runMediaJob } from './media-job';
-import { checkMediaRequest, nearestAspectRatio } from './media-models';
+import { checkMediaRequest, clipResolution, MEDIA_MODELS, mediaModel, nearestAspectRatio } from './media-models';
 import { fakeFetch, reply } from './testing';
 
 const KEY = 'yep_sk_test_secret_123';
@@ -195,5 +195,24 @@ describe('runMediaJob', () => {
     );
     expect(error.code).toBe('VALIDATION_ERROR');
     expect(requests).toHaveLength(0);
+  });
+});
+
+describe('the model list', () => {
+  it('has unique ids and a price for every resolution it offers', () => {
+    const ids = MEDIA_MODELS.flatMap((m) => [m.id, ...(m.aliases ?? [])]);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const m of MEDIA_MODELS) for (const r of Object.keys(m.perSecond ?? {})) expect(m.resolutions, m.id).toContain(r);
+  });
+
+  it('still finds a model by the id it had before', () => {
+    expect(mediaModel('minimax/hailuo-3')?.id).toBe('minimax/minimax-h3');
+  });
+
+  it('asks each model for a resolution it has', () => {
+    expect(clipResolution('google/veo-3-lite', '720p')).toBe('720p');
+    expect(clipResolution('kwaivgi/kling-v4.5-preview', '720p')).toBe('1080p');
+    expect(clipResolution('minimax/minimax-h3', '720p')).toBe('2K');
+    expect(clipResolution('kwaivgi/kling-v3.0-std', '1080p')).toBe('720p');
   });
 });

@@ -30,6 +30,15 @@ export default function CostsPage() {
         their length in seconds.
       </p>
 
+      <h2 id="quality">Draft, Standard or Best</h2>
+      <p>
+        You choose the quality of the AI pictures, clips and voice when you render, with the price shown for each.{' '}
+        <strong>Draft</strong> shows moving stills in place of AI clips, so a video can be checked for a few cents a scene.{' '}
+        <strong>Standard</strong> uses the best models for the price, with clips in 720p. <strong>Best</strong> uses the top
+        models, with clips in 1080p, and costs several times more. Changing the quality makes every AI piece again; going back
+        to one you already rendered in reuses what was made then. Your own photos and files are never replaced.
+      </p>
+
       <h2 id="caching">What is cached</h2>
       <p>
         Generated pieces (voice lines, music, AI pictures and AI clips) are kept per project, keyed by exactly what was asked
@@ -62,6 +71,10 @@ export default function CostsPage() {
         <li>Calls priced by length reserve their lowest price, so a month can end a few cents over the limit.</li>
         <li>Free actions keep working when the limit is reached.</li>
       </ul>
+      <p>
+        Each project can have a monthly limit of its own in the same place, for example one per client. A call must fit within
+        both limits. Limits are changed in the dashboard only, so an agent with an API key cannot raise them.
+      </p>
 
       <h2 id="credits">When your HybridAPI credit runs out</h2>
       <p>

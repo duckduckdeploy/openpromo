@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANGUAGE_KEYS } from "./languages";
 
 /**
  * A creation's spec: the source of truth for one image, carousel, reel, promo video or tutorial.
@@ -16,6 +17,10 @@ const partId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "use letters, digits, -
 /** Colours are written into the page's stylesheet: six-digit hex only. */
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'use a hex colour like "#1d4ed8"');
 
+/** How much to spend on AI pictures, clips and voice. What each level uses is in quality.ts. */
+export const MEDIA_QUALITY_KEYS = ["draft", "standard", "best"] as const;
+export type MediaQuality = (typeof MEDIA_QUALITY_KEYS)[number];
+
 /** How a picture or clip is (or was) made. */
 const generateSpec = z.object({
       kind: z.enum(["image", "video"]),
@@ -31,6 +36,8 @@ const generateSpec = z.object({
       referenceAssetIds: z.array(z.string()).max(3).default([]),
       /** Picture only: the model may draw lettering (designed posters); the words are checked afterwards. */
       allowText: z.boolean().default(false),
+      /** Video only: the person in sourceAssetId says the scene's dialogue, lips in sync. The prompt is how they behave. */
+      speaks: z.boolean().default(false),
       /** Goes up to ask for a different result from the same words; the same take is reused, not paid for again. */
       take: z.number().int().min(0).max(10_000).default(0),
 });
@@ -104,6 +111,19 @@ export const scene = z.object({
 });
 export type Scene = z.infer<typeof scene>;
 
+export const sceneRefs = (s: Pick<Scene, "media" | "background">): MediaRef[] => [s.media, s.background].filter((ref): ref is MediaRef => ref !== null);
+
+/** The photo that speaks in this scene, made or still to be made. */
+export const speakerOf = (s: Pick<Scene, "media" | "background">): MediaRef | undefined => sceneRefs(s).find((ref) => (ref.generate ?? ref.made)?.speaks);
+
+/** New words for a photo that speaks: its clip is to be made again. Going back to earlier words finds the old clip. */
+export function sayAgain(s: Scene): void {
+  const ref = speakerOf(s);
+  if (!ref?.made || ref.generate) return;
+  ref.generate = ref.made;
+  ref.assetId = null;
+}
+
 export const CAPTION_STYLES = ["word", "line", "none"] as const;
 
 /** How burned-in captions look. The recipes are in @openpromo/render (caption-styles.ts). */
@@ -142,7 +162,11 @@ export const creationSpec = z.object({
   version: z.literal(1).default(1),
   /** The gallery template this was written from (templates/). */
   templateId: z.string().max(60).nullable().default(null),
+  /** The language its words are in, once it was translated. Null: the brand's own. */
+  language: z.enum(LANGUAGE_KEYS).nullable().default(null),
   cast: z.array(castMember).max(4).default([]),
+  /** What the AI media was, or will be, made in. Changed when rendering (POST …/renders). */
+  mediaQuality: z.enum(MEDIA_QUALITY_KEYS).default("standard"),
   /** Visual style the scenes are drawn in (templates in @openpromo/render). */
   style: z.string().max(40).default("clean"),
   /** Optional colour overrides on top of the brand's. */

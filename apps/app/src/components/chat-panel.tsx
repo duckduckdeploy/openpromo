@@ -22,6 +22,7 @@ export function ChatPanel({
   beforeSend,
   onSending,
   onApplied,
+  draft,
 }: {
   creationId: string;
   /** While a render runs: edits would be refused. */
@@ -30,9 +31,11 @@ export function ChatPanel({
   beforeSend: () => Promise<void>;
   onSending: (sending: boolean) => void;
   onApplied: (creation: Creation) => void;
+  /** Words to start from, such as a client's comment. Sent only when the user sends them. */
+  draft?: string;
 }) {
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(draft ?? "");
   const send = useMutation({
     mutationFn: async (text: string) => {
       await beforeSend();

@@ -2,7 +2,7 @@
 
 import { CREATION_TYPES, type CreationType, estimateTemplateUsd, MEDIA_FORMATS, type MediaFormat, type PromoTemplate } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Wand2 } from "lucide-react";
+import { UserRound, Wand2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { dateTime } from "@/lib/api";
 import { api } from "@/lib/api";
 import { type Creation, type CreationListItem, assetUrl, useCreations, useProject } from "@/lib/hooks";
 import { CreationStatusBadge, FormatFrame } from "./media";
+import { NewPresenter } from "./presenter";
 import { TemplateGallery } from "./template-gallery";
 import { Button, Card, EmptyState, ErrorNote, Field, PageHeader, Select, Spinner, Textarea } from "./ui";
 
@@ -27,6 +28,8 @@ function NewCreation({ projectId, types }: { projectId: string; types: CreationT
   const project = useProject(projectId);
   const [template, setTemplate] = useState<PromoTemplate | null>(null);
   const [custom, setCustom] = useState(false);
+  const [presenter, setPresenter] = useState(false);
+  const speaks = types.find((t) => t === "reel" || t === "promo");
   const [type, setType] = useState<CreationType>(types[0]!);
   const kind = template?.type ?? type;
   const formats = (template?.formats ?? CREATION_TYPES[kind].formats) as readonly MediaFormat[];
@@ -51,6 +54,7 @@ function NewCreation({ projectId, types }: { projectId: string; types: CreationT
   const ready = Boolean(project.data?.brand);
   const canWrite = ready && (template ? true : Boolean(brief.trim()));
 
+  if (presenter && speaks) return <NewPresenter projectId={projectId} type={speaks} onClose={() => setPresenter(false)} />;
   if (picking) {
     return (
       <Card className="mb-6 p-4">
@@ -59,9 +63,16 @@ function NewCreation({ projectId, types }: { projectId: string; types: CreationT
             <h2 className="font-display text-base font-semibold">Start from a template</h2>
             <p className="text-[13px] text-muted">Each one is a tested style and structure. It is written from your brand profile, in your colours and voice.</p>
           </div>
-          <Button size="sm" onClick={() => setCustom(true)}>
-            Or describe it yourself
-          </Button>
+          <div className="flex gap-2">
+            {speaks && (
+              <Button size="sm" disabled={!ready} onClick={() => setPresenter(true)}>
+                <UserRound className="size-4" aria-hidden /> Talking presenter
+              </Button>
+            )}
+            <Button size="sm" onClick={() => setCustom(true)}>
+              Or describe it yourself
+            </Button>
+          </div>
         </div>
         <TemplateGallery
           types={types}

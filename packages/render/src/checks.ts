@@ -55,6 +55,13 @@ const normaliseFigure = (s: string) =>
 /** Whole figures only: "$9" is not backed by a page that says "$99". */
 const figuresIn = (text: string) => (text.match(FIGURE) ?? []).map((raw) => ({ raw: raw.trim(), figure: normaliseFigure(raw) }));
 
+/** A quote's words, whatever its punctuation, case and spacing. */
+const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
+/** Only the digits, for a translation: "$1,200" and "1 200 $" are the same figure, and "36,00" is 36. */
+const digits = (text: string) => text.replace(/[.,]00?(?!\d)/, "").replace(/\D/g, "");
+const NUMBERS = /\d[\d.,\u00a0\u202f]*/g;
+
 /** The lettering a designed poster asks the model to draw. It is in the prompt, not in the scene's text. */
 const drawnText = (scene: Scene) =>
   [scene.media, scene.background]
@@ -68,7 +75,11 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
   const checks: Check[] = [];
   const isVideo = CREATION_TYPES[input.type].video;
   const pointIds = new Set(brand.positioning.points.map((p) => p.id));
-  const source = new Set(figuresIn(groundingText(brand, input.pages)).map((f) => f.figure));
+  const grounding = groundingText(brand, input.pages);
+  const source = new Set(figuresIn(grounding).map((f) => f.figure));
+  // The website is in another language, so a translated figure is looked up by its digits alone.
+  const sourceDigits = new Set((spec.language ? (grounding.match(NUMBERS) ?? []) : []).map(digits));
+  const said = input.pages?.length ? ` ${words([...input.pages, ...brand.positioning.points.map((p) => p.source?.quote ?? "")].join(" "))} ` : null;
   const avoid = [...GENERIC_PHRASES, ...brand.voice.avoid.map((w) => w.toLowerCase())];
 
   /** Generic wording and figures the site does not back, in anything a viewer reads or hears. */
@@ -80,7 +91,7 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
     }
     // A figure should come from the site; invented numbers are the riskiest claims.
     for (const { raw, figure } of figuresIn(words)) {
-      if (!source.has(figure)) {
+      if (!source.has(figure) && !(spec.language && sourceDigits.has(digits(raw)))) {
         checks.push({ id: "figure-unverified", level: "warning", message: `${label} says “${raw}”, which is not on the website. Check it is true.`, target });
       }
     }
@@ -99,6 +110,10 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
     }
     if (scene.layout === "list" && scene.text.bullets.length < 2) {
       checks.push({ id: "list-short", level: "warning", message: `${label} is a list with fewer than two points.`, target });
+    }
+
+    if (said !== null && !spec.language && scene.layout === "quote" && words(scene.text.headline) && !said.includes(` ${words(scene.text.headline)} `)) {
+      checks.push({ id: "quote-unverified", level: "warning", message: `${label} quotes words that are not on the website or in the saved reviews. Only quote what a customer really said.`, target });
     }
 
     checkClaims(label, `${visible} ${scene.narration} ${scene.dialogue} ${drawnText(scene)}`, target);
@@ -133,7 +148,7 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
     if (last && !last.text.cta.trim() && last.layout !== "cta") {
       checks.push({ id: "cta-missing", level: "warning", message: "The video ends without a call to action.", target: last.id });
     }
-    if (spec.audio.voice.enabled && !spec.scenes.some((s) => s.narration.trim())) {
+    if (spec.audio.voice.enabled && !spec.scenes.some((s) => s.narration.trim() || s.dialogue.trim())) {
       checks.push({ id: "voice-empty", level: "warning", message: "Voiceover is on but no scene has narration." });
     }
   }

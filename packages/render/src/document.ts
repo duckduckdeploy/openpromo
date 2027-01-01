@@ -109,7 +109,7 @@ ${SCENE_CSS}${extraCss}</style>`;
 /** One scene, drawn in its final state, for a PNG/JPEG screenshot. */
 export function imageDocument(input: DocumentInput, sceneIndex = 0): string {
   const scene = input.spec.scenes[sceneIndex] ?? input.spec.scenes[0]!;
-  return `<!doctype html><html lang="en"><head>${head(input)}</head><body><div id="stage">${sceneHtml(context(input, "image"), scene)}</div><script>${FIT_SCRIPT}</script></body></html>`;
+  return `<!doctype html><html lang="${input.spec.language ?? "en"}"><head>${head(input)}</head><body><div id="stage">${sceneHtml(context(input, "image"), scene)}</div><script>${FIT_SCRIPT}</script></body></html>`;
 }
 
 export type VoiceClip = { path: string; startMs: number; durationMs: number };
@@ -228,7 +228,7 @@ export function videoDocument(input: VideoInput): string {
   const css = `.clip { visibility: hidden; } .scene.look-photo { background: transparent; } .backdrop.clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 ${input.captions.length ? captions.css : ""}`;
   const meta = `<meta data-composition-id="openpromo" data-width="${width}" data-height="${height}"><script src="gsap.min.js"></script>`;
-  return `<!doctype html><html lang="en"><head>${head(input, css, meta, input.captions.length && captions.font ? [captions.font] : [])}</head><body><div id="stage">
+  return `<!doctype html><html lang="${input.spec.language ?? "en"}"><head>${head(input, css, meta, input.captions.length && captions.font ? [captions.font] : [])}</head><body><div id="stage">
 ${clips.join("\n")}
 </div>
 <script>${FIT_SCRIPT}</script>

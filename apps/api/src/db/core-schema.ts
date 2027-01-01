@@ -91,6 +91,10 @@ export const userSettings = pgTable("user_settings", {
   yepapiKeyCheckedAt: timestamp("yepapi_key_checked_at", { withTimezone: true }),
   // Optional monthly ceiling the app enforces on its own spending, in USD.
   monthlyBudgetUsd: doublePrecision("monthly_budget_usd"),
+  // Shown to clients on approval pages. The logo is a small PNG as a data URL.
+  agencyName: text("agency_name"),
+  agencyWebsite: text("agency_website"),
+  agencyLogo: text("agency_logo"),
   updatedAt: updatedAt(),
 });
 
@@ -126,7 +130,7 @@ export const usageLog = pgTable(
     ms: integer("ms"),
     createdAt: createdAt(),
   },
-  (t) => [index("usage_user_time_idx").on(t.userId, t.createdAt)],
+  (t) => [index("usage_user_time_idx").on(t.userId, t.createdAt), index("usage_project_time_idx").on(t.projectId, t.createdAt)],
 );
 
 // ── OAuth for MCP clients (ChatGPT and others) ──────────────────────────────

@@ -3,16 +3,9 @@ import { createServer, request as httpRequest, type Server } from "node:http";
 import { connect, isIP, type AddressInfo, type LookupFunction, type Socket } from "node:net";
 import { checkUrlSync, isPrivateAddress, SsrfError, type GuardOptions } from "./ssrf";
 
-/**
- * The proxy Chrome reads untrusted websites through. Checking an address and then letting Chrome
- * look it up again leaves a gap: a site can answer with a public address first and a private one
- * second. Here the lookup that is checked is the one that is connected to, and it covers what page
- * request interception does not see (popups, workers, WebSockets).
- *
- * Listens on loopback only, and reaches nothing the guard would refuse.
- */
-export async function startGuardProxy(options: GuardOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
-  const lookup: LookupFunction = (hostname, lookupOptions, callback) => {
+/** Looks a name up and refuses it when any of its addresses is private. What is checked is what gets connected to. */
+export function guardedLookup(options: GuardOptions = {}): LookupFunction {
+  return (hostname, lookupOptions, callback) => {
     const done = (error: NodeJS.ErrnoException | null, records: Array<{ address: string; family: number }> = []) => {
       if (error) return callback(error, "", 0);
       const refused = !options.allowPrivateNetwork && records.find((r) => isPrivateAddress(r.address));
@@ -25,6 +18,18 @@ export async function startGuardProxy(options: GuardOptions = {}): Promise<{ url
       options.resolveHost(hostname).then((found) => done(null, found.map((address) => ({ address, family: isIP(address) }))), done);
     } else dnsLookup(hostname, { all: true }, (error, records) => done(error, records));
   };
+}
+
+/**
+ * The proxy Chrome reads untrusted websites through. Checking an address and then letting Chrome
+ * look it up again leaves a gap: a site can answer with a public address first and a private one
+ * second. Here the lookup that is checked is the one that is connected to, and it covers what page
+ * request interception does not see (popups, workers, WebSockets).
+ *
+ * Listens on loopback only, and reaches nothing the guard would refuse.
+ */
+export async function startGuardProxy(options: GuardOptions = {}): Promise<{ url: string; close: () => Promise<void> }> {
+  const lookup = guardedLookup(options);
 
   const server: Server = createServer((req, res) => {
     let url: URL;

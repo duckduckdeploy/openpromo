@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, toSrt, videoDocument, type CaptionCue, type DocumentInput, type RenderAssets, type SpokenLine, type VoiceClip } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, getTemplate, MEDIA_FORMATS, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
-import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/hybridapi";
+import { clipOptions, CREATION_TYPES, creationSpec, drawsClipsAsStills, getTemplate, imageModelFor, MEDIA_FORMATS, presenterModelFor, speakerOf, speechModelFor, videoModelFor, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
+import { nearestAspectRatio } from "@openpromo/hybridapi";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
@@ -73,19 +73,12 @@ function styleOf(ctx: Ctx): string {
   return template?.look || ctx.brand.visual.imageryStyle.join(", ");
 }
 
-/** The shortest clip length the model makes that covers the scene. */
-function clipSeconds(model: string, sceneMs: number): string {
-  const lengths = mediaModel(model)?.durations ?? [4, 6, 8];
-  const wanted = sceneMs / 1000;
-  return String(lengths.find((s) => s >= wanted) ?? lengths[lengths.length - 1]);
-}
-
 /** Draws each cast member's reference sheet once; every scene they appear in is drawn from it. */
 async function fillCast(ctx: Ctx): Promise<void> {
   const style = styleOf(ctx);
   for (const member of ctx.spec.cast) {
     if (member.sheetAssetId) continue;
-    const model = DEFAULT_MEDIA_MODELS.image;
+    const model = imageModelFor(ctx.spec);
     const asset = await make(ctx, {
       target: `cast:${member.id}`,
       kind: "image",
@@ -99,8 +92,61 @@ async function fillCast(ctx: Ctx): Promise<void> {
   }
 }
 
+/** A first frame in the clip's own size. */
+function firstFrameSize(resolution: string | undefined, wide: boolean): { width: number; height: number } {
+  const [long, short] = resolution === "1080p" || resolution === "2K" ? [1920, 1080] : [1280, 720];
+  return wide ? { width: long, height: short } : { width: short, height: long };
+}
+
+/** One spoken line in the creation's voice. */
+const speak = (ctx: Ctx, sceneId: string, text: string) =>
+  make(ctx, {
+    target: `scene:${sceneId}:voice`,
+    kind: "speech",
+    role: "voice",
+    prompt: text,
+    model: ctx.spec.audio.voice.model ?? speechModelFor(ctx.spec),
+    options: ctx.spec.audio.voice.voice ? { voice: ctx.spec.audio.voice.voice } : {},
+    name: `Voice: ${text.slice(0, 60)}`,
+  });
+
+/** HybridAPI's limit for one lip-synced clip. */
+const MAX_SPEECH_MS = 60_000;
+
+/** A photo that says the scene's dialogue: the voice first, then the clip made to fit it. */
+async function fillSpeaker(ctx: Ctx, ref: MediaRef, target: string, dialogue: string): Promise<void> {
+  const recipe = ref.generate!;
+  const photo = recipe.sourceAssetId;
+  const words = dialogue.trim();
+  if (!photo || !words) throw new Error(photo ? "The presenter has nothing to say. Write their words first." : "Choose a photo for the presenter.");
+  if (drawsClipsAsStills(ctx.spec.mediaQuality)) ref.assetId = photo;
+  else {
+    const voice = await speak(ctx, target.split(":")[1]!, words);
+    if (!voice.durationMs || voice.durationMs > MAX_SPEECH_MS) throw new Error("The presenter's words take longer than 60 seconds to say. Shorten them.");
+    const clip = await make(ctx, {
+      target,
+      kind: "video",
+      role: "broll",
+      model: presenterModelFor(ctx.spec),
+      prompt: recipe.prompt,
+      options: { resolution: "1080p" },
+      referenceAssetIds: [photo],
+      // The clip takes the photo's shape, so the photo gets the video's first.
+      referenceSize: MEDIA_FORMATS[ctx.format],
+      speechAssetId: voice.id,
+      name: `Presenter: ${words.slice(0, 60)}`,
+      take: recipe.take,
+    });
+    ref.assetId = clip.id;
+    ref.keepAudio = true;
+  }
+  ref.made = recipe;
+  ref.generate = null;
+}
+
 async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "broll" | "photo", target: string, sceneMs = 6000, dialogue = ""): Promise<void> {
   if (!ref?.generate || ref.assetId) return;
+  if (ref.generate.speaks) return fillSpeaker(ctx, ref, target, dialogue);
   const { width, height } = MEDIA_FORMATS[ctx.format];
   const kind = ref.generate.kind;
   const style = styleOf(ctx);
@@ -114,27 +160,38 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
   const noText = ref.generate.allowText ? "" : " No text, no letters, no logos.";
 
   // A clip that starts from a drawn keyframe: draw it first, so the cast and the product look right.
-  if (kind === "video" && !ref.generate.sourceAssetId && ref.generate.keyframe) {
-    const imageModel = DEFAULT_MEDIA_MODELS.image;
+  // A draft goes no further than that picture, and draws one from the clip's words if there is none.
+  const draftStill = kind === "video" && drawsClipsAsStills(ctx.spec.mediaQuality);
+  const firstFrame = ref.generate.keyframe || (draftStill ? ref.generate.prompt : "");
+  let frameId = ref.generate.sourceAssetId;
+  if (kind === "video" && !frameId && firstFrame) {
+    const imageModel = imageModelFor(ctx.spec);
     const frame = await make(ctx, {
       target: `${target}:keyframe`,
       kind: "image",
       role: "photo",
       model: imageModel,
-      prompt: `${ref.generate.keyframe}${style ? `. Visual style: ${style}` : ""}.${castNote || single}${noText}`,
+      prompt: `${firstFrame}${style ? `. Visual style: ${style}` : ""}.${castNote || single}${noText}`,
       options: { aspectRatio: nearestAspectRatio(imageModel, width, height) ?? "1:1" },
       referenceAssetIds: castRefs.length ? castRefs : referencesFor(ctx),
-      name: `Keyframe: ${ref.generate.keyframe.slice(0, 70)}`,
+      name: `Keyframe: ${firstFrame.slice(0, 70)}`,
       take: ref.generate.take,
     });
-    ref.generate.sourceAssetId = frame.id;
+    frameId = frame.id;
+    if (ref.generate.keyframe) ref.generate.sourceAssetId = frame.id;
+  }
+  if (draftStill) {
+    ref.assetId = frameId;
+    ref.made = ref.generate;
+    ref.generate = null;
+    return;
   }
 
-  const template = ctx.spec.templateId ? getTemplate(ctx.spec.templateId) : undefined;
-  const model = ref.generate.model ?? (kind === "video" ? template?.models?.video : template?.models?.image) ?? DEFAULT_MEDIA_MODELS[kind === "video" ? "video" : "image"];
+  const model = ref.generate.model ?? (kind === "video" ? videoModelFor(ctx.spec) : imageModelFor(ctx.spec, ref.generate.allowText));
   const speech = dialogue.trim() ? ` The person says, clearly and naturally: "${dialogue.trim()}"` : "";
   const sound = kind === "video" ? (ref.keepAudio ? (speech ? "" : " Natural ambient sound only, no speech.") : " No dialogue, no speech.") : "";
   const prompt = kind === "video" ? `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${speech}${sound}${noText}` : `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${castNote}${noText}`;
+  const clip = kind === "video" ? clipOptions(ctx.spec, model, sceneMs, ref.keepAudio) : undefined;
   const asset = await make(ctx, {
     target,
     kind: kind === "video" ? "video" : "image",
@@ -145,9 +202,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
       kind === "video"
         ? {
             aspectRatio: width >= height ? "16:9" : "9:16",
-            duration: clipSeconds(model, sceneMs),
-            resolution: "720p",
-            ...(ref.keepAudio ? { generateAudio: true } : {}),
+            ...clip,
           }
         : { aspectRatio: nearestAspectRatio(model, width, height) ?? "1:1" },
     referenceAssetIds:
@@ -161,7 +216,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
             ? referencesFor(ctx)
             : [],
     // A first frame must already have the clip's shape, or the model pads or crops it on its own.
-    referenceSize: kind === "video" && ref.generate.sourceAssetId ? (width >= height ? { width: 1280, height: 720 } : { width: 720, height: 1280 }) : undefined,
+    referenceSize: clip && ref.generate.sourceAssetId ? firstFrameSize(clip.resolution, width >= height) : undefined,
     name: ref.generate.prompt.slice(0, 80),
     take: ref.generate.take,
   });
@@ -201,27 +256,21 @@ export async function fillSceneMedia(ctx: Ctx): Promise<void> {
   await fillCast(ctx);
   await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
     await fillMedia(ctx, scene.media, "photo", `scene:${scene.id}:media`, scene.durationMs, scene.dialogue);
-    await fillMedia(ctx, scene.background, "background", `scene:${scene.id}:background`, scene.durationMs);
+    await fillMedia(ctx, scene.background, "background", `scene:${scene.id}:background`, scene.durationMs, scene.dialogue);
   });
 }
+
+/** What the voiceover says in a scene. A presenter's clip has its own voice; in a draft, the still photo needs one. */
+const voiceover = (ctx: Ctx, scene: CreationSpec["scenes"][number]) => (!speakerOf(scene) ? scene.narration : drawsClipsAsStills(ctx.spec.mediaQuality) ? scene.dialogue : "").trim();
 
 /** One voice line per scene with narration; their lengths decide the scene timings. */
 async function fillVoice(ctx: Ctx): Promise<Map<string, Asset>> {
   const lines = new Map<string, Asset>();
   if (!ctx.spec.audio.voice.enabled) return lines;
   await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
-    const text = scene.narration.trim();
+    const text = voiceover(ctx, scene);
     if (!text) return;
-    const asset = await make(ctx, {
-      target: `scene:${scene.id}:voice`,
-      kind: "speech",
-      role: "voice",
-      prompt: text,
-      model: ctx.spec.audio.voice.model,
-      options: ctx.spec.audio.voice.voice ? { voice: ctx.spec.audio.voice.voice } : {},
-      name: `Voice: ${text.slice(0, 60)}`,
-    });
-    lines.set(scene.id, asset);
+    lines.set(scene.id, await speak(ctx, scene.id, text));
   });
   return lines;
 }
@@ -372,6 +421,17 @@ export function sceneTimings(durations: number[], voiceMs: Array<number | null>)
   return { starts, durations: out };
 }
 
+/** The camera moves over the pictures that stand in for clips in a draft. Only in the render: the saved spec keeps what the user chose. */
+function movingStills(spec: CreationSpec, files: RenderAssets["files"]): CreationSpec {
+  const next = structuredClone(spec);
+  next.scenes.forEach((scene, i) => {
+    for (const ref of [scene.media, scene.background]) {
+      if (ref?.made?.kind === "video" && ref.assetId && files[ref.assetId] && !files[ref.assetId]!.video && ref.motion === "none") ref.motion = i % 2 ? "pull-out" : "push-in";
+    }
+  });
+  return next;
+}
+
 async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, music: Asset | null) {
   ensureFfmpegOnPath();
   // Hyperframes allows a page 60 s to load; a reel with a dozen AI clips needs longer on a busy server.
@@ -424,14 +484,14 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
     const startMs = timing.starts[i]! + 150;
     voiceClips.push({ path: file, startMs, durationMs: line.durationMs });
     const voiced = ctx.spec.captions === "none" ? [] : await voicedSpans(path.join(folder.dir, file), line.durationMs);
-    spoken.push({ text: scene.narration, startMs, durationMs: line.durationMs, voiced, emphasis: scene.emphasis });
+    spoken.push({ text: voiceover(ctx, scene), startMs, durationMs: line.durationMs, voiced, emphasis: scene.emphasis });
   }
   const captions: CaptionCue[] = ctx.spec.captions === "none" ? [] : captionCues(spoken, captionLimits(captionPreset(ctx.spec.captions, ctx.spec.captionStyle)));
 
   const musicFile = music ? folder.assets.files[music.id]?.path : undefined;
   const html = videoDocument({
     brand: ctx.brand,
-    spec: ctx.spec,
+    spec: movingStills(ctx.spec, folder.assets.files),
     format: render.format,
     assets: folder.assets,
     voice: voiceClips,
@@ -492,20 +552,23 @@ async function withDrawSlot<T>(work: () => Promise<T>): Promise<T> {
 /** The spec changed: an editor that still holds the old one must reload it (see the PUT route). */
 const nextRevision = sql`${schema.creations.revision} + 1`;
 
-/** Runs a queued render to the end; failures are recorded on the render and the creation. */
-export async function runRender(renderId: string): Promise<void> {
+/**
+ * Runs a queued render to the end; failures are recorded on the render and the creation.
+ * Answers with the render of the next size, if more were asked for; the caller queues it.
+ */
+export async function runRender(renderId: string): Promise<string | null> {
   // Claimed in one step, so a render that is in the queue twice (after a restart) runs once.
   const [render] = await dataDb
     .update(schema.renders)
     .set({ status: "running", startedAt: new Date(), progress: 2 })
     .where(and(eq(schema.renders.id, renderId), eq(schema.renders.status, "queued")))
     .returning();
-  if (!render) return;
+  if (!render) return null;
   const [creation] = await dataDb.select().from(schema.creations).where(eq(schema.creations.id, render.creationId));
   const [project] = creation ? await dataDb.select().from(schema.projects).where(eq(schema.projects.id, creation.projectId)) : [];
   if (!creation || !project?.brand) {
     await dataDb.update(schema.renders).set({ status: "failed", error: "The brand profile is not ready.", finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
-    return;
+    return null;
   }
 
   await dataDb.update(schema.creations).set({ status: "rendering", error: null }).where(eq(schema.creations.id, creation.id));
@@ -534,13 +597,23 @@ export async function runRender(renderId: string): Promise<void> {
       }
     });
 
-    await dataDb
-      .update(schema.renders)
-      .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, finishedAt: new Date() })
-      .where(eq(schema.renders.id, renderId));
-    await dataDb.update(schema.creations).set({ status: "done" }).where(eq(schema.creations.id, creation.id));
+    // In one step, so nobody can edit or render the creation between two sizes.
+    return await dataDb.transaction(async (tx) => {
+      await tx
+        .update(schema.renders)
+        .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, specHash: sql`(select md5(${schema.creations.spec}::text) from ${schema.creations} where ${schema.creations.id} = ${creation.id})`, finishedAt: new Date() })
+        .where(eq(schema.renders.id, renderId));
+      const [format, ...nextFormats] = render.nextFormats;
+      if (!format) {
+        await tx.update(schema.creations).set({ status: "done" }).where(eq(schema.creations.id, creation.id));
+        return null;
+      }
+      const [next] = await tx.insert(schema.renders).values({ projectId: project.id, creationId: creation.id, format, nextFormats, quality: render.quality }).returning({ id: schema.renders.id });
+      return next!.id;
+    });
   } catch (error) {
-    const message = errorMessage(error);
+    const left = render.nextFormats.map((f) => MEDIA_FORMATS[f].label).join(", ");
+    const message = `${errorMessage(error)}${left ? ` Not made because of this: ${left}.` : ""}`;
     await dataDb.update(schema.renders).set({ status: "failed", error: message, finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
     await dataDb.update(schema.creations).set({ status: "failed", error: message, ...(ctx ? { spec: ctx.spec, revision: nextRevision } : {}) }).where(eq(schema.creations.id, creation.id));
     await rm(path.join(mediaRoot(), ".render", renderId), { recursive: true, force: true }).catch(() => {});

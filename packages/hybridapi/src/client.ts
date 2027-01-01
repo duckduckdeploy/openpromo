@@ -92,6 +92,12 @@ export interface HybridApi {
     extract: Method<'/v1/scrape/extract'>;
     screenshot: Method<'/v1/scrape/screenshot'>;
   };
+  maps: {
+    /** Finds places on Google Maps. */
+    search: Method<'/v1/maps/search'>;
+    /** Up to 150 Google reviews of a place. */
+    reviews: Method<'/v1/maps/reviews'>;
+  };
   media: {
     /** Starts an image, video, speech or music job. Free; the job is billed when it completes. */
     queue: Method<'/v1/media/queue'>;
@@ -220,6 +226,10 @@ export function createHybridApi(options: HybridApiOptions): HybridApi {
       stealth: method('/v1/scrape/stealth'),
       extract: method('/v1/scrape/extract'),
       screenshot: method('/v1/scrape/screenshot'),
+    },
+    maps: {
+      search: method('/v1/maps/search'),
+      reviews: method('/v1/maps/reviews'),
     },
     media: {
       queue: method('/v1/media/queue'),

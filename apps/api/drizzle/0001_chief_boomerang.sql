@@ -1,0 +1,1 @@
+CREATE INDEX "usage_project_time_idx" ON "usage_log" USING btree ("project_id","created_at");

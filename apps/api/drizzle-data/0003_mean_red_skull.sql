@@ -1,0 +1,1 @@
+ALTER TABLE "renders" ADD COLUMN "next_formats" text[] DEFAULT '{}' NOT NULL;

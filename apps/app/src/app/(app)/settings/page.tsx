@@ -6,40 +6,23 @@ import { agentSetupPrompt } from "@openpromo/shared";
 import { useId, useState } from "react";
 import { useBalance } from "@/components/balance";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { AgencyCard } from "@/components/agency-card";
 import { Badge, Button, Card, CardHeader, ErrorNote, Field, Input, PageHeader, Spinner, Stat, Table } from "@/components/ui";
 import { api, dateTime, num, usd } from "@/lib/api";
 import { changePassword, deleteAccount, type Me } from "@/lib/auth";
+import { copyText } from "@/lib/clipboard";
 import { useMe } from "@/lib/hooks";
 
+type ProjectSpend = { projectId: string; name: string; costUsd: number; budgetUsd: number | null };
 type Usage = {
   since: string;
   total: { costUsd: number; calls: number };
   byFeature: { feature: string; costUsd: number; calls: number }[];
   byDay: { day: string; costUsd: number }[];
+  byProject: ProjectSpend[];
   recent: { id: string; endpoint: string; feature: string | null; ok: boolean; status: number | null; costUsd: number; createdAt: string }[];
 };
 type ApiKeyRow = { id: string; name: string; prefix: string; lastUsedAt: string | null; createdAt: string };
-
-/**
- * Copies text, falling back to selecting `fallbackId`'s text and the old copy command.
- * navigator.clipboard only exists on HTTPS and localhost, so plain-http self-hosted installs need this.
- */
-async function copyText(text: string, fallbackId?: string) {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    const field = fallbackId ? document.getElementById(fallbackId) : null;
-    if (!(field instanceof HTMLInputElement || field instanceof HTMLTextAreaElement)) return false;
-    field.focus();
-    field.select();
-    try {
-      return document.execCommand("copy");
-    } catch {
-      return false;
-    }
-  }
-}
 
 function HybridKeyCard({ settings }: { settings: Me["settings"] }) {
   const queryClient = useQueryClient();
@@ -364,6 +347,52 @@ function UsageCard() {
   );
 }
 
+function ProjectBudget({ project }: { project: ProjectSpend }) {
+  const queryClient = useQueryClient();
+  const [value, setValue] = useState(project.budgetUsd?.toString() ?? "");
+  const save = useMutation({
+    mutationFn: () => api(`/projects/${project.projectId}/budget`, { method: "PUT", body: { monthlyBudgetUsd: value.trim() ? Number(value) : null } }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["usage"] }),
+  });
+  const changed = value.trim() !== (project.budgetUsd?.toString() ?? "");
+  const reached = project.budgetUsd != null && project.costUsd >= project.budgetUsd;
+  return (
+    <li className="px-4 py-2.5">
+      <form
+        className="flex flex-wrap items-center gap-3 text-[13px]"
+        onSubmit={(event) => {
+          event.preventDefault();
+          save.mutate();
+        }}
+      >
+        <span className="min-w-40 flex-1 font-medium">{project.name}</span>
+        {reached && <Badge tone="warn">Limit reached</Badge>}
+        <span className="font-mono tabular">{usd(project.costUsd)}</span>
+        <Input value={value} onChange={(event) => setValue(event.target.value)} type="number" min="0.01" step="0.01" placeholder="No limit" aria-label={`Monthly limit for ${project.name} in USD`} className="w-28" />
+        <Button type="submit" size="sm" loading={save.isPending} disabled={!changed}>
+          Save
+        </Button>
+      </form>
+      <ErrorNote error={save.error} />
+    </li>
+  );
+}
+
+function ProjectBudgetsCard() {
+  const usage = useQuery({ queryKey: ["usage"], queryFn: () => api<Usage>("/usage") });
+  if (!usage.data?.byProject.length) return null;
+  return (
+    <Card>
+      <CardHeader title="Spending by project" description="Spent this month, and a monthly limit for each project or client. The limit above still covers all of them together." />
+      <ul className="divide-y divide-line">
+        {usage.data.byProject.map((project) => (
+          <ProjectBudget key={project.projectId} project={project} />
+        ))}
+      </ul>
+    </Card>
+  );
+}
+
 function AgentCard({ links }: { links: NonNullable<Me["links"]> }) {
   const [copied, setCopied] = useState<boolean | null>(null);
   const [showPrompt, setShowPrompt] = useState(false);
@@ -535,6 +564,8 @@ export default function SettingsPage() {
         <HybridKeyCard settings={me.data.settings} />
         <UsageCard />
         <BudgetCard settings={me.data.settings} />
+        <ProjectBudgetsCard />
+        <AgencyCard settings={me.data.settings} />
         {me.data.links && <AgentCard links={me.data.links} />}
         <ConnectedAppsCard />
         <ApiKeysCard />

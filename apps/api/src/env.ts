@@ -53,6 +53,8 @@ const schema = z.object({
   // Lets the website reader open private and local addresses (an intranet site, or tests). Off by
   // default: anyone who can add a project could otherwise make the server fetch internal services.
   INGEST_ALLOW_PRIVATE_NETWORK: z.enum(["true", "false"]).default("false"),
+  /** Lets posting webhooks reach private addresses and any port, such as n8n on the same server. */
+  WEBHOOK_ALLOW_PRIVATE_NETWORK: z.enum(["true", "false"]).default("false"),
   // Optional S3-compatible object storage for media (Cloudflare R2, AWS S3, MinIO). Unset: local
   // disk only. R2: S3_ENDPOINT=https://<account id>.r2.cloudflarestorage.com, S3_REGION=auto.
   S3_ENDPOINT: z.string().url().optional(),

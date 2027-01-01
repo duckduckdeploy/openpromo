@@ -8,6 +8,20 @@
       "when": 1792940328834,
       "tag": "0000_thin_the_watchers",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798781501010,
+      "tag": "0001_chief_boomerang",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798783495404,
+      "tag": "0002_hard_tigra",
+      "breakpoints": true
     }
   ]
 }

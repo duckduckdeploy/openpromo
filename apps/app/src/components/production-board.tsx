@@ -26,6 +26,8 @@ const MODEL_NAMES: Record<string, string> = {
   "openai/gpt-image-2": "GPT Image 2",
   "google/veo-3-lite": "Veo 3.1 Lite",
   "x-ai/grok-imagine-video-1.5": "Grok Video 1.5",
+  "heygen/heygen-avatar-6-turbo": "HeyGen Avatar 6 Turbo",
+  "heygen/heygen-avatar-6": "HeyGen Avatar 6",
   "elevenlabs/eleven-v4": "ElevenLabs v4",
   "google/lyria-3-clip": "Lyria 3",
 };

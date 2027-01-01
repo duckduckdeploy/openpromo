@@ -6,9 +6,9 @@
  * hold their paths.
  */
 import { relations, sql } from "drizzle-orm";
-import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat } from "@openpromo/shared";
+import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat, Country, WeeklyOffer } from "@openpromo/shared";
 import { createdAt, updatedAt } from "./columns";
 
 export const apiCache = pgTable(
@@ -48,10 +48,92 @@ export const projects = pgTable(
     brandUpdatedAt: timestamp("brand_updated_at", { withTimezone: true }),
     // Free-form notes shared with agents over MCP (goals, campaigns, things to avoid).
     context: jsonb("context").$type<Record<string, unknown>>().notNull().default({}),
+    // Where its customers are, for holidays and other dates. Null: no dates are suggested.
+    country: text("country").$type<Country>(),
+    weeklyOffer: jsonb("weekly_offer").$type<WeeklyOffer | null>(),
+    // The most this project may spend in a month, within the account's own limit. Null: no limit of its own.
+    monthlyBudgetUsd: doublePrecision("monthly_budget_usd"),
+    // The business on Google Maps, once the user has pointed it out.
+    googlePlace: jsonb("google_place").$type<{ id: string; name: string; rating: number | null; total: number | null; readAt: string } | null>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (t) => [index("projects_user_idx").on(t.userId)],
+);
+
+/** What someone invited to a project may do. The owner is projects.userId. */
+export type MemberRole = "editor" | "viewer";
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // In the core database, so there is no reference; deleting an account removes its rows here.
+    userId: text("user_id").notNull(),
+    role: text("role").$type<MemberRole>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("project_members_idx").on(t.projectId, t.userId), index("project_members_user_idx").on(t.userId)],
+);
+
+/** Invitations not used yet. Joining deletes the row, so each works once. */
+export const projectInvites = pgTable(
+  "project_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    role: text("role").$type<MemberRole>().notNull(),
+    // Who it is meant for, as a note to the owner. The link is what counts.
+    email: text("email"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("project_invites_project_idx").on(t.projectId)],
+);
+
+/** Where a project's finished posts are handed over for posting (services/posting.ts). One for each project. */
+export const webhooks = pgTable("webhooks", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  // Signs every message. Encrypted (lib/crypto.ts): it is shown to the owner again.
+  secret: text("secret").notNull(),
+  // "HH:MM" in the time zone: from when a day's posts are sent.
+  time: text("time").notNull(),
+  timezone: text("timezone").notNull(),
+  // Also hold back posts no client was asked about.
+  onlyApproved: boolean("only_approved").notNull().default(false),
+  // Nothing planned before this day is sent.
+  startsOn: text("starts_on").notNull(),
+  createdAt: createdAt(),
+});
+
+export type DeliveryStatus = "pending" | "sent" | "failed";
+
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    // Also the message's id, so a receiver can drop a repeat.
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    creationId: uuid("creation_id")
+      .notNull()
+      .references(() => creations.id, { onDelete: "cascade" }),
+    status: text("status").$type<DeliveryStatus>().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("deliveries_creation_idx").on(t.creationId), index("deliveries_project_idx").on(t.projectId, t.createdAt), index("deliveries_waiting_idx").on(t.status, t.nextAttemptAt)],
 );
 
 /** Pages read during the ingest: the text that selling points and on-screen claims are checked against. */
@@ -69,6 +151,26 @@ export const brandPages = pgTable(
     fetchedAt: createdAt(),
   },
   (t) => [index("brand_pages_project_idx").on(t.projectId)],
+);
+
+/** Good Google reviews, for posts that quote them. */
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // Google's id of the review.
+    sourceId: text("source_id").notNull(),
+    rating: integer("rating").notNull(),
+    text: text("text").notNull(),
+    // First name and initial only.
+    author: text("author").notNull(),
+    url: text("url"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("reviews_source_idx").on(t.projectId, t.sourceId)],
 );
 
 // ── Assets: every file a project has ───────────────────────────────────────
@@ -146,6 +248,8 @@ export const ideas = pgTable(
     status: text("status").$type<IdeaStatus>().notNull().default("new"),
     // Optional slot on the content calendar (a date, no time).
     plannedFor: text("planned_for"),
+    // The run of "Make a month" it came from.
+    planId: uuid("plan_id"),
     createdAt: createdAt(),
   },
   (t) => [index("ideas_project_idx").on(t.projectId, t.createdAt)],
@@ -175,12 +279,14 @@ export const creations = pgTable(
     // The last run of the checks (contrast, overflow, reading time, grounding).
     checks: jsonb("checks").$type<Array<{ id: string; level: "error" | "warning"; message: string; target?: string }>>().notNull().default([]),
     caption: text("caption").notNull().default(""),
+    // The day it is to be posted (YYYY-MM-DD). Not part of the work itself: moving it is no edit.
+    plannedFor: text("planned_for"),
     status: text("status").$type<CreationStatus>().notNull().default("draft"),
     error: text("error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt)],
+  (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt), index("creations_planned_idx").on(t.projectId, t.plannedFor)],
 );
 
 // ── AI media jobs at HybridAPI (images, clips, voice, music) ─────────────────
@@ -239,6 +345,9 @@ export const renders = pgTable(
       .notNull()
       .references(() => creations.id, { onDelete: "cascade" }),
     format: text("format").$type<MediaFormat>().notNull(),
+    // Sizes still to be made after this one. Each finished render starts the next, so a creation
+    // has one active render at a time and its pictures are made, and paid for, once.
+    nextFormats: text("next_formats").array().$type<MediaFormat[]>().notNull().default([]),
     quality: text("quality").$type<"draft" | "final">().notNull().default("final"),
     status: text("status").$type<RenderStatus>().notNull().default("queued"),
     progress: integer("progress").notNull().default(0),
@@ -246,6 +355,8 @@ export const renders = pgTable(
     outputAssetIds: uuid("output_asset_ids").array().notNull().default([]),
     posterAssetId: uuid("poster_asset_id"),
     captionsAssetId: uuid("captions_asset_id"),
+    // md5 of the spec it was made from. An export leaves out files of an earlier version.
+    specHash: text("spec_hash"),
     error: text("error"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),
@@ -270,6 +381,70 @@ export const creationsRelations = relations(creations, ({ one, many }) => ({
   project: one(projects, { fields: [creations.projectId], references: [projects.id] }),
   renders: many(renders),
 }));
+
+// ── A month of posts, written in the background within an approved price ─────
+export const contentPlans = pgTable(
+  "content_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    status: text("status").$type<"queued" | "running" | "done" | "stopped" | "failed">().notNull().default("queued"),
+    // One post a day on these days.
+    days: text("days").array().notNull(),
+    types: text("types").array().$type<CreationType[]>().notNull().default([]),
+    channel: text("channel"),
+    notes: text("notes").notNull().default(""),
+    // The user approved spending up to this; nothing is started that could go over it.
+    maxUsd: doublePrecision("max_usd").notNull(),
+    spentUsd: doublePrecision("spent_usd").notNull().default(0),
+    // Set aside for calls that are running, or that ended without telling their price.
+    reservedUsd: doublePrecision("reserved_usd").notNull().default(0),
+    error: text("error"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("content_plans_project_idx").on(t.projectId, t.createdAt),
+    uniqueIndex("content_plans_active_idx").on(t.projectId).where(sql`${t.status} in ('queued', 'running')`),
+  ],
+);
+
+// ── Client approval: a page without an account, and the client's answer to each post ──
+export const approvalLinks = pgTable(
+  "approval_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("approval_links_project_idx").on(t.projectId, t.createdAt)],
+);
+
+export const approvalItems = pgTable(
+  "approval_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    linkId: uuid("link_id")
+      .notNull()
+      .references(() => approvalLinks.id, { onDelete: "cascade" }),
+    creationId: uuid("creation_id")
+      .notNull()
+      .references(() => creations.id, { onDelete: "cascade" }),
+    status: text("status").$type<"waiting" | "approved" | "changes">().notNull().default("waiting"),
+    comment: text("comment").notNull().default(""),
+    reviewer: text("reviewer").notNull().default(""),
+    // The scenes and caption the answer was given on (services/approvals.ts).
+    version: text("version"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("approval_items_link_idx").on(t.linkId, t.creationId), index("approval_items_creation_idx").on(t.creationId)],
+);
 
 export const rendersRelations = relations(renders, ({ one }) => ({
   creation: one(creations, { fields: [renders.creationId], references: [creations.id] }),

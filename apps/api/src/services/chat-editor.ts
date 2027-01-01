@@ -1,5 +1,5 @@
-import { CAPTION_PRESET_KEYS, creationSpec, getTemplate, mediaRef, type BrandProfile, type CaptionPreset, type CreationSpec, type MediaRef } from "@openpromo/shared";
-import { estimateMediaUsd } from "@openpromo/hybridapi";
+import { CAPTION_PRESET_KEYS, creationSpec, estimateMediaRefUsd, getTemplate, imageModelFor, mediaRef, type BrandProfile, type CaptionPreset, type CreationSpec, type MediaRef } from "@openpromo/shared";
+import { DEFAULT_MEDIA_MODELS, estimateMediaUsd } from "@openpromo/hybridapi";
 import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { chatJson, TEXT_MODELS } from "../lib/ai";
@@ -42,6 +42,7 @@ export function backfillRecipes(spec: CreationSpec, jobs: MadeJob[]): void {
       castIds: spec.cast.filter((c) => castText.includes(`Keep ${c.name}`) || castText.includes(` and ${c.name} exactly`)).map((c) => c.id),
       referenceAssetIds: [],
       allowText: false,
+      speaks: false,
       take: 0,
     };
   }
@@ -111,7 +112,8 @@ function specSummary(spec: CreationSpec): string {
 /** Marks a scene's picture or clip to be made again from its recipe, with any changes applied. */
 function remake(ref: MediaRef, change: { visual?: string; motion?: string; newFrame?: boolean }): boolean {
   const recipe = ref.generate ?? ref.made;
-  if (!recipe) return false;
+  // A presenter is the user's own photo: it can say or do something else, not look different.
+  if (!recipe || (recipe.speaks && change.visual)) return false;
   // A new take, so asking for a change that ends in the same words still gives a new result.
   const next = { ...recipe, take: recipe.take + 1 };
   if (next.kind === "video") {
@@ -228,14 +230,9 @@ export async function chatEdit(
   }
 
   // What the next render will pay for, roughly: remade pictures and clips, cast sheets and music.
-  let estimateUsd = spec.cast.filter((c) => !c.sheetAssetId).length * 0.05 + (spec.audio.music.prompt && !spec.audio.music.assetId ? 0.08 : 0);
+  let estimateUsd = spec.cast.filter((c) => !c.sheetAssetId).length * estimateMediaUsd(imageModelFor(spec), "") + (spec.audio.music.prompt && !spec.audio.music.assetId ? estimateMediaUsd(DEFAULT_MEDIA_MODELS.music, "") : 0);
   for (const scene of spec.scenes) {
-    for (const ref of [scene.media, scene.background]) {
-      const g = ref?.generate;
-      if (!g || !remade.has(ref)) continue;
-      if (g.kind === "image") estimateUsd += 0.05;
-      else estimateUsd += (g.keyframe && !g.sourceAssetId ? 0.05 : 0) + estimateMediaUsd(g.model ?? "google/veo-3-lite", g.prompt, { duration: String(Math.ceil(scene.durationMs / 2000) * 2) });
-    }
+    for (const ref of [scene.media, scene.background]) if (ref && remade.has(ref)) estimateUsd += estimateMediaRefUsd(spec, scene, ref);
   }
   const reply = notChanged.length ? `${data.reply} (I could not redo ${notChanged.join(" or ")}: there is no AI picture or clip there. Pick one in the editor.)` : data.reply;
   return { reply, spec: creationSpec.parse(spec), changes, estimateUsd: Math.round(estimateUsd * 100) / 100, costUsd };

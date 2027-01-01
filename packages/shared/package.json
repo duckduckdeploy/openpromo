@@ -19,6 +19,7 @@
     "@types/node": "^26"
   },
   "dependencies": {
+    "@openpromo/hybridapi": "workspace:*",
     "zod": "^4.6.7"
   }
 }

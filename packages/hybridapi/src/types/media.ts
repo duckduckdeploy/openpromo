@@ -29,7 +29,7 @@ export interface MediaQueueParams {
   options?: MediaOptions;
   /** One reference image (or a first frame for video). Several images cannot be sent. */
   imageData?: MediaData;
-  /** Voice cloning sample (fish-audio/s2.1-pro only). */
+  /** What a lip-sync model's photo says (MP3 or WAV), or a voice cloning sample (fish-audio/s2.1-pro). */
   audioData?: MediaData;
 }
 

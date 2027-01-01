@@ -32,6 +32,7 @@ Object.assign(process.env, {
   MEDIA_DIR: mediaDir,
   // The ingest test serves a sample website on 127.0.0.1. The guard itself is tested in src/lib/url-ssrf.test.ts.
   INGEST_ALLOW_PRIVATE_NETWORK: "true",
+  WEBHOOK_ALLOW_PRIVATE_NETWORK: "true",
   INGEST_MAX_PAGES: "4",
 });
 

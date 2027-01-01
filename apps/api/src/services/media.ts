@@ -1,10 +1,14 @@
 import { createHash } from "node:crypto";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { DEFAULT_MEDIA_MODELS, isHybridApiError, mediaModel, runMediaJob, type MediaKind, type MediaOptions } from "@openpromo/hybridapi";
 import { and, desc, eq } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import type { AssetKind, AssetRole } from "../db/data-schema";
 import sharp from "sharp";
-import { assetExists, readAsset, referenceSheet, saveAsset, type Asset } from "../lib/media-store";
+import { ffmpeg, inputArgs } from "../lib/ffmpeg";
+import { assetExists, localFile, readAsset, referenceSheet, saveAsset, type Asset } from "../lib/media-store";
 import { getHybridApi, settleJob } from "../lib/hybridapi";
 
 /**
@@ -28,6 +32,8 @@ export type GenerateRequest = {
   referenceAssetIds?: string[];
   /** Crop a single reference to this size first (a video's first frame). */
   referenceSize?: { width: number; height: number };
+  /** What the person in the picture says, for a lip-sync model. */
+  speechAssetId?: string;
   /** A name for the library. */
   name?: string;
   /** A higher number asks for another result of the same request (GenerateSpec.take). */
@@ -39,7 +45,7 @@ export type GenerateRequest = {
 const ASSET_KIND: Record<MediaKind, AssetKind> = { image: "image", video: "video", speech: "audio", music: "audio" };
 
 function cacheKey(request: GenerateRequest, model: string): string {
-  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort(), ...(request.take ? [request.take] : [])]);
+  const payload = JSON.stringify([model, request.prompt, request.options ?? {}, [...(request.referenceAssetIds ?? [])].sort(), ...(request.take ? [request.take] : []), ...(request.speechAssetId ? [{ speech: request.speechAssetId }] : [])]);
   return createHash("sha256").update(payload).digest("hex").slice(0, 40);
 }
 
@@ -47,6 +53,21 @@ function cacheKey(request: GenerateRequest, model: string): string {
 async function firstFrame(image: Buffer, size: { width: number; height: number }) {
   const png = await sharp(image).resize(size.width, size.height, { fit: "cover", position: "attention" }).png().toBuffer();
   return { mimeType: "image/png", base64: png.toString("base64") };
+}
+
+/** A voice line as WAV: what lip-sync models take, and its exact length can be read, so its price is known. */
+async function spokenLine(projectId: string, id: string) {
+  const [asset] = await dataDb.select().from(schema.assets).where(and(eq(schema.assets.id, id), eq(schema.assets.projectId, projectId)));
+  const source = asset && (await localFile(asset));
+  if (!source) throw new Error("The voice line of this scene has gone. Render again.");
+  const dir = await mkdtemp(path.join(tmpdir(), "openpromo-speech-"));
+  try {
+    const wav = path.join(dir, "line.wav");
+    await ffmpeg(["-y", ...(await inputArgs(source)), "-ac", "1", "-ar", "24000", "-c:a", "pcm_s16le", wav]);
+    return { mimeType: "audio/wav", base64: (await readFile(wav)).toString("base64") };
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 async function loadReferences(projectId: string, ids: string[]): Promise<Buffer[]> {
@@ -137,10 +158,11 @@ async function makeAsset(request: GenerateRequest, model: string, key: string): 
       : request.referenceSize && references.length === 1
         ? await firstFrame(references[0]!, request.referenceSize)
         : await referenceSheet(references);
+    const audioData = request.speechAssetId ? await spokenLine(request.projectId, request.speechAssetId) : undefined;
     const run = (jobId?: string) =>
       runMediaJob(
         hybrid,
-        { model, prompt: request.prompt, options: request.options, imageData },
+        { model, prompt: request.prompt, options: request.options, imageData, audioData },
         {
           jobId,
           pollMs: request.kind === "video" ? 5000 : 2000,

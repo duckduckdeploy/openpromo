@@ -5,7 +5,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge" alt="MIT licence"></a>
   <a href="#-self-host-with-docker"><img src="https://img.shields.io/badge/self--host-Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Self-host with Docker"></a>
-  <a href="https://openpromo.gg/docs/mcp"><img src="https://img.shields.io/badge/MCP-20%20tools-7c3aed?style=for-the-badge" alt="20 MCP tools"></a>
+  <a href="https://openpromo.gg/docs/mcp"><img src="https://img.shields.io/badge/MCP-38%20tools-7c3aed?style=for-the-badge" alt="38 MCP tools"></a>
   <a href="https://openpromo.gg"><img src="https://img.shields.io/badge/openpromo.gg-live-c93a1f?style=for-the-badge" alt="openpromo.gg"></a>
 </p>
 
@@ -47,11 +47,25 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - ✅ **No made-up claims.** Before anything renders, checks flag figures that are not on your site, hype words, text that is too long to read in time, a missing hook or a missing call to action.
 - 🎞️ **43 templates to start from.** UGC reviews with people talking to camera, 3D mascot skits, comic stories, claymation, cinematic product films, kinetic type, screen demos and more. Each one is filled in from your website, with an [example for every template](https://openpromo.gg/templates).
 - 🏆 **Models picked by testing.** 18 image, 17 video and 16 voice models were tried on the same prompts. The defaults are the best for the price: GPT Image 2, Veo 3.1 Lite, Grok Imagine Video, ElevenLabs v4 and Lyria 3.
+- 📅 **A content calendar.** Drag ideas and finished posts onto the days you want to post them.
+- 🗓️ **Make a month.** Choose how many posts a week, see the price, approve once. An idea and a draft for every free day, never over the price you approved.
+- ⭐ **Reviews into posts.** Read a business's Google reviews and turn them into images, carousels and reels that quote customers word for word.
+- 🌍 **Other languages.** Remake a post or video in one of 25 languages. Pictures, clips and music are reused; only the words and the voice are new.
+- 🏷️ **Your agency's name and logo** at the top of every approval page.
+- 📤 **Posting through your own tools.** On its day, each finished post is sent to n8n, Zapier, Make or your own code, signed, and only once a client who was asked has approved it.
+- 🧑‍💼 **Talking presenter.** One photo and a script become a person speaking to camera, about $0.11 a second. It asks you to confirm that the person agreed.
+- 🎉 **Local dates and weekly offers.** Holidays for 12 countries, days for your trade, and an offer that repeats each week, worked into the month.
+- 👥 **Team access.** Invite people to a project as editor or viewer. Paid calls use the owner's key and limits.
+- 💰 **Client budgets.** What each project spent this month, and a limit for each.
+- ✅ **Client approval.** Send a private link; the client approves each post or asks for changes, without an account.
+- 📦 **Export pack.** A month of finished posts as one zip: files and captions in folders named by date, and a CSV for scheduling tools.
+- 📐 **Every size at once.** One creation as post, story, landscape and banner, from the same pictures, so you pay for them once.
+- 🎚️ **Draft, Standard or Best.** Check a video for cents with moving stills in place of AI clips, then make the real thing. The price is shown for each before you start.
 - 🔤 **Real text, never garbled.** Titles and captions are real text in your brand's fonts. Characters stay the same from scene to scene: each is drawn once as a reference sheet.
 - 💬 **Change it by chat.** "Make it blue", "the owl wears a red scarf", "shorter voiceover": only what the change touches is made again.
 - 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed. They build on [third-party parts](THIRD_PARTY_NOTICES.md) with their own licences.
 - 💸 **No surprise bills.** Pay HybridAPI per use with your own key. Generated pieces are kept, so re-rendering after an edit only pays for what is new.
-- 🤖 **Agents included.** 20 MCP tools, a REST API and a Claude plugin with ready-made skills.
+- 🤖 **Agents included.** 38 MCP tools, a REST API and a Claude plugin with ready-made skills.
 
 ## 🧰 What you can make
 
@@ -122,7 +136,7 @@ One image runs everything: Postgres, the API with its MCP server, background wor
 1. Point your domain, `app.` and `api.` at the server.
 2. Set `OPENPROMO_DOMAIN`, `APP_URL`, `WEB_URL`, `PUBLIC_API_URL` and `POSTGRES_PASSWORD` (`openssl rand -hex 32`) in `.env`.
 3. Run `docker compose --profile https up -d --build`.
-4. Create your account, then set `ALLOW_SIGNUP=false` and run the command again, so nobody else can sign up.
+4. Create your account, then set `ALLOW_SIGNUP=false` and run the command again, so nobody else can sign up. To invite someone to a project, turn sign-up on until they have joined.
 
 The [self-hosting guide](https://openpromo.gg/docs/self-hosting) covers servers, updates, backups and every setting.
 
@@ -130,7 +144,7 @@ The dashboard has no analytics. Browsers using it do contact two outside service
 
 ## 🤖 Connect your AI agent
 
-The MCP server gives agents the whole workflow as 20 tools: read and edit the brand, browse templates, write ideas, write creations and edit them by chat, render, and fetch the files. Paid tools say what they cost.
+The MCP server gives agents the whole workflow as 38 tools: read and edit the brand, browse templates, write ideas, write creations and edit them by chat, render, and fetch the files. Paid tools say what they cost.
 
 **ChatGPT and Claude (web and desktop):** add a custom connector with the URL `{API_URL}/mcp` and OAuth sign-in. You sign in with your OpenPromo account and approve; no key needed.
 

@@ -1,13 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Clapperboard, ChevronLeft, Film, FolderKanban, Images, KeyRound, Lightbulb, LogOut, Menu, Palette, Search, Settings, Shapes, X } from "lucide-react";
+import { CalendarDays, Clapperboard, ChevronLeft, Film, FolderKanban, Images, KeyRound, Lightbulb, LogOut, Menu, Palette, Search, Settings, Shapes, Star, Users, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { ApiError } from "@/lib/api";
 import { signOut } from "@/lib/auth";
-import { useMe, useProject } from "@/lib/hooks";
+import { useMe, useProject, useProjects } from "@/lib/hooks";
 import { BalanceAlert, BalanceChip, BalancePanel } from "./balance";
 import { Logo } from "./logo";
 import { ThemeSwitcher } from "./theme";
@@ -16,10 +16,13 @@ import { cx, Spinner } from "./ui";
 const projectNav = [
   { href: "", label: "Brand", icon: Palette },
   { href: "/ideas", label: "Ideas", icon: Lightbulb },
+  { href: "/reviews", label: "Reviews", icon: Star },
+  { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/images", label: "Images", icon: Images },
   { href: "/reels", label: "Reels", icon: Clapperboard },
   { href: "/videos", label: "Videos", icon: Film },
   { href: "/library", label: "Library", icon: Shapes },
+  { href: "/team", label: "Team", icon: Users },
 ];
 
 function NavLink({ href, label, icon: Icon, active }: { href: string; label: string; icon: typeof Search; active: boolean }) {
@@ -68,6 +71,8 @@ export function Shell({ children }: { children: React.ReactNode }) {
   const params = useParams<{ projectId?: string }>();
   const queryClient = useQueryClient();
   const [open, setOpen] = useState(false);
+
+  const role = useProjects().data?.find((p) => p.id === params.projectId)?.role;
 
   const unauthenticated = me.error instanceof ApiError && me.error.status === 401;
   useEffect(() => {
@@ -153,7 +158,9 @@ export function Shell({ children }: { children: React.ReactNode }) {
       </aside>
 
       <main className="min-w-0">
-        {needsKey && !pathname.startsWith("/settings") && (
+        {role === "viewer" && <p className="border-b border-line bg-sunken px-4 py-2 text-[13px] text-muted lg:px-8">You can look at this project and download from it, but not change it.</p>}
+        {/* In someone else's project, theirs is used. */}
+        {needsKey && !(role && role !== "owner") && !pathname.startsWith("/settings") && (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-accent bg-accent px-4 py-2 text-[13px] text-accent-fg lg:px-8">
             <KeyRound className="size-4" aria-hidden />
             <span>Add your HybridAPI key to read websites and make media.</span>

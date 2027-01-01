@@ -109,6 +109,7 @@ export default function RestApiPage() {
             </span>,
           ],
           ['DELETE /api/settings/hybridapi-key', 'Remove your HybridAPI key. Dashboard only.'],
+          ['PUT /api/settings/agency', <span key="ag">The agency clients see on approval pages. Body: {code('{ "name"?, "website"?, "logo"? }')}; the logo is a PNG, JPEG or WebP picture as a data URL. <code>null</code> clears a field.</span>],
           [
             'PUT /api/settings/budget',
             <span key="b">
@@ -142,7 +143,9 @@ export default function RestApiPage() {
           [
             'PATCH /api/projects/:id',
             <span key="pa">
-              Rename it or replace the agent notes. Body: {code('{ "name"?: string, "context"?: object }')}.
+              Rename it, replace the agent notes, or set its language, country and weekly offer. Body:{' '}
+              {code('{ "name"?: string, "context"?: object, "language"?: string, "country"?: string | null, "weeklyOffer"?: { "weekday": 1–7, "text": string, "until"?: "YYYY-MM-DD" } | null }')}.
+              Weekday 1 is Monday.
             </span>,
           ],
           ['DELETE /api/projects/:id', 'Delete the project, everything in it and its files.'],
@@ -213,8 +216,8 @@ export default function RestApiPage() {
           [
             'POST /api/projects/:id/ideas',
             <span key="i">
-              Write new ideas from the brand profile. Body: {code('{ "count"?: 1–20, "goal"?, "channel"?, "type"?, "notes"?: string }')}.
-              Count defaults to 8. Answers <code>201</code> with the ideas and <code>costUsd</code>. About $0.02 – $0.08.
+              Write new ideas from the brand profile. Body: {code('{ "count"?: 1–20, "goal"?, "channel"?, "type"?, "notes"?: string, "plannedFor"?: "YYYY-MM-DD", "occasion"?: string }')}.
+              Count defaults to 8. An occasion is a key from <code>/dates</code>. Answers <code>201</code> with the ideas and <code>costUsd</code>. About $0.02 – $0.08.
             </span>,
           ],
           [
@@ -267,6 +270,40 @@ export default function RestApiPage() {
               About $0.01. <code>409</code> while it is rendering.
             </span>,
           ],
+          ['PATCH /api/creations/:id', <span key="pl">Plan it: <code>plannedFor</code> is a day such as <code>2027-01-31</code>, or null. Not counted as an edit.</span>],
+          ['GET /api/projects/:id/calendar', <span key="cal">Creations and open ideas planned between two days. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
+          ['POST /api/projects/:id/presenter', <span key="pv">A photo that says a script to camera. Body: {code('{ "assetId", "script": 10–600 characters, "consent": true, "type"?: "reel" | "promo", "title"?, "voice"? }')}. Send <code>consent</code> only when the person in the photo agreed, or is not a real person. Free; <code>estimateUsd</code> is what rendering will cost.</span>],
+          ['POST /api/creations/:id/translate', <span key="tr">A copy in another language, reusing pictures, clips and music. Body: {code('{ "language": "es" }')}. <code>notes</code> names what stays in the first language.</span>],
+          ['GET /api/projects/:id/members', 'Who works on a project: owner, editors and viewers. Viewers can read and download; everything else needs an editor. Inviting and removing people is done in the dashboard.'],
+          ['GET /api/projects/:id/reviews', 'Saved Google reviews, and the business they are from.'],
+          ['POST /api/projects/:id/reviews/find', <span key="rf">Find the business on Google Maps ($0.07). Body: {code('{ "query"? }')}.</span>],
+          ['POST /api/projects/:id/reviews/refresh', <span key="rr">Read its best reviews (about $0.02). Body: {code('{ "placeId"? }')}, needed the first time. Reviews of 4 and 5 stars with some words are kept, with first name and initial.</span>],
+          ['POST /api/projects/:id/reviews/post', <span key="rp">Make a post that quotes them word for word, for free. Body: {code('{ "type": "image" | "carousel" | "reel", "reviews": [{ "id", "quote"? }] }')}.</span>],
+          ['GET /api/projects/:id/posting', <span key="ps">Whether finished posts are handed to a <Link href="/docs/posting">posting tool</Link>, and the latest deliveries. The address is set in the dashboard.</span>],
+          ['GET /api/projects/:id/dates', <span key="ld">Holidays and trade days between <code>from</code> and <code>to</code> for the project’s country, and its weekly offer. Free.</span>],
+          ['GET /api/projects/:id/plan', <span key="pg">How far the newest run of “Make a month” is. With <code>from</code>, <code>to</code> and <code>perWeek</code>: the free posting days and the price.</span>],
+          [
+            'POST /api/projects/:id/plan',
+            <span key="pp">
+              Write an idea and a draft for every free posting day, in the background. Body: {code('{ "from", "to", "perWeek"?, "types"?: [], "channel"?, "notes"?, "maxUsd" }')}.
+              Nothing is started that could go over <code>maxUsd</code>. Answers <code>202</code>.
+            </span>,
+          ],
+          ['POST /api/plans/:id/stop', 'Start nothing more. What was written stays.'],
+          ['GET /api/projects/:id/renders/estimate', <span key="re">What rendering the planned creations of some days costs. Query: <code>from</code>, <code>to</code>, <code>mediaQuality</code>.</span>],
+          ['POST /api/projects/:id/renders', <span key="rm">Render them. Body: {code('{ "from", "to", "mediaQuality"?, "maxUsd" }')}. Refused if the price is now higher than <code>maxUsd</code>.</span>],
+          [
+            'POST /api/projects/:id/approvals',
+            <span key="ap">
+              Make a page where a client approves posts without an account. Body: {code('{ "creationIds"? , "from"?, "to"?, "title"?, "days"? }')}. Answers with the
+              link and any posts left out because they are not rendered.
+            </span>,
+          ],
+          ['GET /api/projects/:id/approvals', 'Approval pages with the client’s answer to each post. An edit after the answer makes it waiting again.'],
+          ['DELETE /api/approvals/:id', 'Close an approval page. Its answers are deleted too.'],
           ['DELETE /api/creations/:id', 'Delete the creation.'],
           [
             'GET /api/creations/:id/preview',
@@ -277,7 +314,9 @@ export default function RestApiPage() {
           [
             'POST /api/creations/:id/renders',
             <span key="rd">
-              Start a render. Body: {code('{ "format"?, "quality"?: "draft" | "final" }')}. Answers <code>202</code>. Refused
+              Start a render. Body: {code('{ "format"?, "formats"?: [], "quality"?: "draft" | "final", "mediaQuality"?: "draft" | "standard" | "best" }')}.{' '}
+              <code>formats</code> makes several sizes one after the other from the same media; each gets its own render, listed by <code>GET /api/creations/:id</code>.{' '}
+              <code>quality</code> is the size of the file; <code>mediaQuality</code> picks the AI models, and is kept for the next render. Answers <code>202</code>. Refused
               while checks have errors or another render is running. Spends only on AI pieces that are not cached yet.
             </span>,
           ],

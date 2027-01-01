@@ -7,10 +7,11 @@ import { requireSessionUser, requireUser } from "../lib/context";
 import { encrypt, newApiKey } from "../lib/crypto";
 import { canSendMail } from "../lib/mail";
 import { deleteProjectFiles } from "../lib/media-store";
-import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { AppError, badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { fixedWindow } from "../lib/visitor";
 import { env } from "../env";
 import { isHybridApiError } from "@openpromo/hybridapi";
+import { smallLogo } from "../services/agency";
 import { getHybridApi, monthSpend, monthStart, verifyHybridKey } from "../lib/hybridapi";
 
 async function settingsFor(userId: string) {
@@ -20,6 +21,7 @@ async function settingsFor(userId: string) {
     yepapiKeyHint: row?.yepapiKeyHint ?? null,
     yepapiKeyCheckedAt: row?.yepapiKeyCheckedAt ?? null,
     monthlyBudgetUsd: row?.monthlyBudgetUsd ?? null,
+    agency: { name: row?.agencyName ?? null, website: row?.agencyWebsite ?? null, logo: row?.agencyLogo ?? null },
   };
 }
 
@@ -85,6 +87,34 @@ export async function accountRoutes(app: FastifyInstance) {
     return { ok: true, data: await settingsFor(user.id) };
   });
 
+  // The agency's name, website and logo, for the pages its clients see.
+  app.put("/settings/agency", { bodyLimit: 8 * 1024 * 1024 }, async (request) => {
+    const user = await requireUser(request);
+    const input = parseChanges(
+      z.object({
+        name: z.string().trim().min(1).max(80).nullable().optional(),
+        website: z
+          .string()
+          .trim()
+          .max(300)
+          .transform((url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`))
+          .refine((url) => /^https?:$/.test(URL.parse(url)?.protocol ?? ""), "is not a web address")
+          .nullable()
+          .optional(),
+        /** A PNG, JPEG or WebP picture as a data URL. */
+        logo: z.string().nullable().optional(),
+      }),
+      request.body,
+    );
+    const values = {
+      ...(input.name !== undefined ? { agencyName: input.name } : {}),
+      ...(input.website !== undefined ? { agencyWebsite: input.website } : {}),
+      ...(input.logo !== undefined ? { agencyLogo: input.logo && (await smallLogo(input.logo)) } : {}),
+    };
+    await db.insert(schema.userSettings).values({ userId: user.id, ...values }).onConflictDoUpdate({ target: schema.userSettings.userId, set: values });
+    return { ok: true, data: await settingsFor(user.id) };
+  });
+
   // Spend the app has made with the user's key. The account's remaining balance is GET /balance.
   app.get("/usage", async (request) => {
     const user = await requireUser(request);
@@ -113,13 +143,20 @@ export async function accountRoutes(app: FastifyInstance) {
       .where(mine)
       .groupBy(sql`1`)
       .orderBy(sql`1`);
+    const spentBy = await db
+      .select({ projectId: schema.usageLog.projectId, costUsd: sql<number>`round(sum(${schema.usageLog.costUsd})::numeric, 4)::float8` })
+      .from(schema.usageLog)
+      .where(mine)
+      .groupBy(schema.usageLog.projectId);
+    const projects = await dataDb.select({ id: schema.projects.id, name: schema.projects.name, budgetUsd: schema.projects.monthlyBudgetUsd }).from(schema.projects).where(eq(schema.projects.userId, user.id)).orderBy(schema.projects.name);
+    const byProject = projects.map((p) => ({ projectId: p.id, name: p.name, costUsd: spentBy.find((s) => s.projectId === p.id)?.costUsd ?? 0, budgetUsd: p.budgetUsd }));
     const recent = await db
       .select()
       .from(schema.usageLog)
       .where(eq(schema.usageLog.userId, user.id))
       .orderBy(desc(schema.usageLog.createdAt))
       .limit(50);
-    return { ok: true, data: { since, total: total ?? { costUsd: 0, calls: 0 }, byFeature, byDay, recent } };
+    return { ok: true, data: { since, total: total ?? { costUsd: 0, calls: 0 }, byFeature, byDay, byProject, recent } };
   });
 
   // The HybridAPI account balance (free to read) next to this month's spend and limit.
@@ -159,6 +196,7 @@ export async function accountRoutes(app: FastifyInstance) {
 
     // Project data first: if this stops halfway the account is still there to try again from.
     const projects = await dataDb.delete(schema.projects).where(eq(schema.projects.userId, user.id)).returning({ id: schema.projects.id });
+    await dataDb.delete(schema.projectMembers).where(eq(schema.projectMembers.userId, user.id));
     await dataDb.delete(schema.apiCache).where(eq(schema.apiCache.userId, user.id));
     for (const project of projects) await deleteProjectFiles(project.id);
     // Sessions, keys, settings, usage and connected agents go with the user row.

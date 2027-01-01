@@ -14,6 +14,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { wavSeconds } from "@openpromo/hybridapi";
 import sharp from "sharp";
 import { ffmpeg } from "../lib/ffmpeg";
 
@@ -85,10 +86,16 @@ async function fakeFile(args: string[], ext: string, mimeType: string): Promise<
 
 const isSpeech = (model: string) => /voice|tts|eleven|aura|fish|speech|kokoro|orpheus/i.test(model);
 const isMusic = (model: string) => /lyria|music/i.test(model);
+const isLipSync = (model: string) => /^heygen\//.test(model);
 const isVideo = (model: string) => /veo|kling|sora|seedance|hailuo|runway|wan|video/i.test(model);
 
 /** Finishes a queued job: the file it would have made, and a price like the real one. */
-async function completeJob(job: { model: string; prompt: string; options: Record<string, unknown> }) {
+async function completeJob(job: { model: string; prompt: string; options: Record<string, unknown>; speechSeconds?: number }) {
+  if (isLipSync(job.model)) {
+    const seconds = job.speechSeconds!;
+    const video = await fakeFile(["-f", "lavfi", "-i", "color=c=0x445566:s=360x640:r=25", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", String(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-c:a", "aac"], "mp4", "video/mp4");
+    return { costUsd: Math.round((job.model.endsWith("turbo") ? 0.106 : 0.211) * seconds * 1000) / 1000, result: { video } };
+  }
   if (isSpeech(job.model)) {
     // About 15 characters a second, like a natural read.
     const seconds = Math.max(1, Math.round((job.prompt.length / 15) * 10) / 10);
@@ -126,8 +133,40 @@ function handle(pathname: string, body: any): unknown {
       return { url: body.url, statusCode: 200, content: "<html><head><title>Rendered</title></head><body><h1>Rendered</h1></body></html>", format: "html" };
     case "/v1/scrape/extract":
       return { url: body.url, extracted: {} };
+    case "/v1/maps/search":
+      return {
+        query: body.query,
+        totalResults: 2,
+        results: [
+          { id: "ChIJfakeOtherPlace01", name: "Another Bakery", address: "9 Oak St, Dallas", website: "https://another.example", rating: 4.1, userRatingCount: 12 },
+          { id: "ChIJfakeCrumbPlace01", name: "Crumb & Co", address: "12 Main St, Austin", website: "https://www.crumbandco.example/visit", rating: 4.8, userRatingCount: 214, googleMapsUrl: "https://maps.google.com/?cid=1" },
+        ],
+      };
+    case "/v1/maps/reviews": {
+      const review = (reviewId: string, rating: number, author: string, text: string | null, day: string) => ({ reviewId, rating, author, text, timestamp: `2026-07-${day} 15:55:22 +00:00`, reviewUrl: `https://www.google.com/maps/reviews/${reviewId}` });
+      return {
+        placeId: body.place_id,
+        name: "Crumb & Co",
+        rating: 4.8,
+        totalReviews: 214,
+        reviewCount: 5,
+        reviews: [
+          review("r1", 5, "Ana Maria Ruiz", "The best sourdough in Austin.\nStill warm at 7am!", "23"),
+          review("r2", 5, "Scott Dawson", "We have ordered the bread subscription for 3 years and it has never once been late. My kids fight over the heel of the loaf every single Saturday morning, and the staff know us all by name. Parking can be tricky on weekends.", "20"),
+          review("r3", 4, "Priya", "Lovely rye, friendly staff and very quick pickup.", "11"),
+          review("r4", 5, "No Words", null, "10"),
+          review("r5", 2, "Grumpy Gus", "They were out of croissants when I came by at noon.", "09"),
+        ],
+      };
+    }
     case "/v1/ai/chat": {
       const format = body.responseFormat as { type?: string; json_schema?: { name?: string; schema?: JsonSchema } } | undefined;
+      // A translation is checked part by part, so it gets one back for each: the same words, marked.
+      if (format?.json_schema?.name === "translation") {
+        const parts = JSON.parse(String(body.messages.at(-1).content).split("PARTS:\n")[1]!) as { id: string; text: string; max: number }[];
+        const content = JSON.stringify({ parts: parts.map(({ id, text, max }) => ({ id, text: `¡${text}`.slice(0, max) })), emphasis: [] });
+        return { model: body.model, message: { role: "assistant", content }, usage: { promptTokens: 120, completionTokens: 80, totalTokens: 200 }, costUsd: 0.02 };
+      }
       const content = format?.json_schema?.schema ? JSON.stringify(sampleFromSchema(format.json_schema.schema, format.json_schema.name)) : "A short sample answer.";
       return { model: body.model, message: { role: "assistant", content }, usage: { promptTokens: 120, completionTokens: 80, totalTokens: 200 }, costUsd: 0.01 };
     }
@@ -144,7 +183,7 @@ export type FakeHybridApi = {
   /** Per-path queue of error replies; each entry answers one request, then is removed. */
   failures: Map<string, { status: number; code: string; message?: string }[]>;
   /** Media jobs by id. Set `failNext` to make the next submitted job fail. */
-  jobs: Map<string, { model: string; prompt: string; options: Record<string, unknown>; polls: number; fail?: string }>;
+  jobs: Map<string, { model: string; prompt: string; options: Record<string, unknown>; polls: number; fail?: string; speechSeconds?: number }>;
   failNextJob: (message: string) => void;
   close(): Promise<void>;
 };
@@ -211,8 +250,11 @@ export async function startFakeHybridApi(port = 0): Promise<FakeHybridApi> {
       if (queued(pathname)) return;
       if (pathname === "/v1/media/queue") {
         if (!body.model || !body.prompt) return send(400, { ok: false, error: { code: "VALIDATION_ERROR", message: "model and prompt are required" } });
+        // As the real model: one photo and its speech, and nothing that the audio or the photo decides.
+        const speechSeconds = isLipSync(body.model) ? wavSeconds(body.audioData?.base64) : undefined;
+        if (isLipSync(body.model) && (!speechSeconds || speechSeconds > 60 || !body.imageData?.base64 || body.options?.duration || body.options?.aspectRatio)) return send(400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Send one image and up to 60 seconds of speech, without duration or aspectRatio" } });
         const jobId = randomUUID();
-        jobs.set(jobId, { model: body.model, prompt: body.prompt, options: body.options ?? {}, polls: 0, fail: failNext });
+        jobs.set(jobId, { model: body.model, prompt: body.prompt, options: body.options ?? {}, polls: 0, fail: failNext, speechSeconds });
         failNext = undefined;
         return send(200, { ok: true, data: { jobId, status: "pending", model: body.model, category: "text-to-image", createdAt: new Date().toISOString() } });
       }

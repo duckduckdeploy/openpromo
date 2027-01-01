@@ -9,7 +9,7 @@ const MOVED: Record<string, string> = {};
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ['@openpromo/shared'],
+  transpilePackages: ['@openpromo/shared', '@openpromo/hybridapi'],
   async redirects() {
     return Object.entries(MOVED).map(([source, destination]) => ({ source, destination, permanent: true }));
   },

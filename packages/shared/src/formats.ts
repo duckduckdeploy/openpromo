@@ -33,5 +33,12 @@ export const IDEA_GOALS = {
 } as const;
 export type IdeaGoal = keyof typeof IDEA_GOALS;
 
+/** A calendar day as YYYY-MM-DD, and one that exists (no 31 June). */
+export const isDay = (value: string): boolean => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const date = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
+};
+
 export const CHANNELS = ["instagram", "tiktok", "youtube", "linkedin", "facebook", "x"] as const;
 export type Channel = (typeof CHANNELS)[number];
