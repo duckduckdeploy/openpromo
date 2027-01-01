@@ -75,6 +75,16 @@ describe("ideas and creations", () => {
     expect(html.headers["content-security-policy"]).toContain("default-src 'none'");
   });
 
+  it("gives a creation the day its idea was planned for", async () => {
+    const { api, project } = await brandedProject();
+    const [idea] = await api.ok("POST", `/projects/${project.id}/ideas`, { count: 1 });
+    await api.ok("PATCH", `/ideas/${idea.id}`, { plannedFor: "2027-01-12" });
+    const creation = await api.ok("POST", `/projects/${project.id}/creations`, { type: idea.type, ideaId: idea.id });
+    expect(creation.plannedFor).toBe("2027-01-12");
+    const planned = await api.ok("GET", `/projects/${project.id}/calendar?from=2027-01-01&to=2027-01-31`);
+    expect(planned).toMatchObject([{ kind: "creation", id: creation.id, channel: idea.channel }]);
+  });
+
   it("renders an image to PNG and a carousel to PNG slides plus a PDF", { timeout: 120_000 }, async () => {
     const { api, project } = await brandedProject();
     const image = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", format: "portrait", brief: "Morning bread", allowGenerated: false });

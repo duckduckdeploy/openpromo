@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, getTemplate, IDEA_GOALS, inQuality, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, getTemplate, IDEA_GOALS, inQuality, isDay, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -21,6 +21,9 @@ const TYPES = Object.keys(CREATION_TYPES) as [CreationType, ...CreationType[]];
 const GOALS = Object.keys(IDEA_GOALS) as [IdeaGoal, ...IdeaGoal[]];
 const FORMATS = FORMAT_KEYS as [MediaFormat, ...MediaFormat[]];
 
+/** A day on the content calendar. */
+export const plannedDay = z.string().refine(isDay, "use a date such as 2027-01-31");
+
 function readyBrand(project: Project) {
   if (!project.brand) throw conflict(project.brandStatus === "failed" ? `The website could not be read: ${project.brandError ?? "unknown error"}. Read it again first.` : "The brand profile is still being built. Try again in a minute.");
   return project.brand;
@@ -40,7 +43,7 @@ async function editRefused(creationId: string): Promise<AppError> {
 /** An edited creation no longer matches its last render. */
 const statusAfterEdit = (status: Creation["status"]) => (status === "failed" || status === "done" ? "ready" : status);
 
-async function requireCreation(userId: string, creationId: string) {
+export async function requireCreation(userId: string, creationId: string) {
   const [row] = await dataDb
     .select({ creation: schema.creations, project: schema.projects })
     .from(schema.creations)
@@ -125,7 +128,7 @@ export async function creationRoutes(app: FastifyInstance) {
         caption: z.string().max(4000).optional(),
         hashtags: z.array(z.string().max(80)).max(30).optional(),
         status: z.enum(["new", "used", "archived"]).optional(),
-        plannedFor: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
+        plannedFor: plannedDay.nullable().optional(),
       }),
       request.body,
     );
@@ -214,7 +217,7 @@ export async function creationRoutes(app: FastifyInstance) {
     const checks = checkCreation({ type: input.type, spec: written.spec, brand, pages: await pageTexts(project.id), caption });
     const [creation] = await dataDb
       .insert(schema.creations)
-      .values({ projectId: project.id, ideaId: idea?.id ?? null, type: input.type, title: written.title, format, spec: written.spec, checks, caption, status: "ready" })
+      .values({ projectId: project.id, ideaId: idea?.id ?? null, type: input.type, title: written.title, format, spec: written.spec, checks, caption, plannedFor: idea?.plannedFor ?? null, status: "ready" })
       .returning();
     if (idea) await dataDb.update(schema.ideas).set({ status: "used" }).where(eq(schema.ideas.id, idea.id));
     return reply.status(201).send({ ok: true, data: creation, costUsd: written.costUsd });
@@ -317,6 +320,21 @@ export async function creationRoutes(app: FastifyInstance) {
       .where(unchanged(creation))
       .returning();
     if (!updated) throw await editRefused(creation.id);
+    return { ok: true, data: updated };
+  });
+
+  // The day it is to be posted. Not an edit: the revision, the checks and the last render all stand,
+  // so it can also be moved while it renders.
+  app.patch<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
+    const user = await requireUser(request);
+    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const input = parse(z.object({ plannedFor: plannedDay.nullable() }), request.body);
+    const [updated] = await dataDb
+      .update(schema.creations)
+      .set({ plannedFor: input.plannedFor, updatedAt: creation.updatedAt })
+      .where(eq(schema.creations.id, creation.id))
+      .returning();
+    if (!updated) throw notFound("Creation");
     return { ok: true, data: updated };
   });
 

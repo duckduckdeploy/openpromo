@@ -129,7 +129,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     { project_id: projectId },
     async (a) =>
       rows(await rest("GET", `/projects/${await resolveProject(a.project_id)}/ideas`)).map((i) =>
-        pick(i, ["id", "type", "channel", "goal", "title", "hook", "caption", "hashtags", "cta", "pointIds", "status"]),
+        pick(i, ["id", "type", "channel", "goal", "title", "hook", "caption", "hashtags", "cta", "pointIds", "status", "plannedFor"]),
       ),
     true,
   );
@@ -158,7 +158,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     async (a) =>
       rows(await rest("GET", `/projects/${await resolveProject(a.project_id)}/creations`))
         .filter((c) => !a.type || c.type === a.type)
-        .map((c) => ({ ...pick(c, ["id", "type", "title", "format", "status", "updatedAt"]), latestRender: c.latestRender })),
+        .map((c) => ({ ...pick(c, ["id", "type", "title", "format", "status", "plannedFor", "updatedAt"]), latestRender: c.latestRender })),
     true,
   );
   tool(
@@ -226,6 +226,19 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
       return { ...render, files: ((render.outputAssetIds as string[] | undefined) ?? []).map(link), thumbnail: link(render.posterAssetId), captions: link(render.captionsAssetId) };
     },
     true,
+  );
+  tool(
+    "get_calendar",
+    "What is planned to be posted between two days: creations, and ideas nothing has been made from yet, in date order. OpenPromo does not post by itself. Free.",
+    { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD") },
+    async (a) => rest("GET", `/projects/${await resolveProject(a.project_id)}/calendar?from=${encodeURIComponent(a.from)}&to=${encodeURIComponent(a.to)}`),
+    true,
+  );
+  tool(
+    "plan_post",
+    "Put an idea or a creation on the content calendar, move it to another day, or take it off with date null. A creation made from a planned idea takes over its day. Free.",
+    { kind: z.enum(["idea", "creation"]), id: z.string().uuid(), date: z.string().nullable().describe("YYYY-MM-DD, or null to take it off the calendar") },
+    async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
   );
   tool(
     "list_assets",
