@@ -198,6 +198,7 @@ Found a vulnerability? Please [report it privately](SECURITY.md).
 - Stored HybridAPI keys are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and never returned by the API. API keys are stored as SHA-256 hashes and shown once.
 - OAuth for MCP clients: dynamic client registration and PKCE (S256), exact redirect URIs, single-use codes, one-hour access tokens, rotating refresh tokens stored as hashes.
 - The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources. Pages load through a proxy that checks each address as it connects, so a DNS answer that changes in between does not get through.
+- Chrome reads websites inside its own sandbox where the system allows it. Docker's default settings and Ubuntu 23.10+ do not; OpenPromo then logs a warning and runs Chrome without it, unless you set `CHROME_SANDBOX=true`. The video renderer's Chrome, which draws only OpenPromo's own pages, always runs without it.
 - Paid calls are not retried after a server error or a lost connection, since they may already have been billed. A spending limit refuses any call whose estimated price would cross it, counting pictures and clips that are still being made.
 - In Docker, the app, site and API listen only on the machine itself. The optional Caddy service is the only thing facing the internet.
 

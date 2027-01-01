@@ -44,6 +44,10 @@ const schema = z.object({
   MEDIA_JOB_CONCURRENCY: z.coerce.number().int().min(1).max(32).default(4),
   // A Chrome or Chromium binary for ingest screenshots and rendering. Unset: the one Puppeteer installed.
   CHROME_PATH: z.string().min(1).optional(),
+  // Chrome's own sandbox, which contains a website that attacks the browser. "auto" uses it where the
+  // system allows and warns where it does not (Docker's defaults, Ubuntu 23.10+). "true" refuses to
+  // open pages without it; "false" never uses it.
+  CHROME_SANDBOX: orUnset(z.enum(["auto", "true", "false"]).default("auto")),
   // FFmpeg for muxing, posters and durations. Unset: the bundled ffmpeg-static binary, else "ffmpeg" on the PATH.
   FFMPEG_PATH: z.string().min(1).optional(),
   // Lets the website reader open private and local addresses (an intranet site, or tests). Off by
