@@ -1,5 +1,5 @@
 import { canSilence, clipResolution, DEFAULT_MEDIA_MODELS, DRAFT_IMAGE_MODEL, estimateMediaUsd, mediaModel } from "@openpromo/hybridapi/media-models";
-import type { CreationSpec, MediaQuality, MediaRef, Scene } from "./creation";
+import { type CreationSpec, type MediaQuality, type MediaRef, type Scene, speakerOf } from "./creation";
 import { getTemplate } from "./templates";
 
 /** What people choose between when they render. */
@@ -14,6 +14,12 @@ const LEVELS: Record<MediaQuality, { image: string; video: string; speech: strin
   standard: { image: DEFAULT_MEDIA_MODELS.image, video: DEFAULT_MEDIA_MODELS.video, speech: DEFAULT_MEDIA_MODELS.speech, clips: "720p" },
   best: { image: "google/nano-banana-3-pro", video: "google/veo-3-fast", speech: DEFAULT_MEDIA_MODELS.speech, clips: "1080p" },
 };
+
+/** The model that makes a photo speak. */
+export const presenterModelFor = (spec: Chosen): string => (spec.mediaQuality === "best" ? "heygen/heygen-avatar-6" : "heygen/heygen-avatar-6-turbo");
+
+/** About how long words take to say; a little long, so that a price made from it is not too low. */
+export const spokenSeconds = (words: string) => Math.max(1, words.trim().length / 13);
 
 /** In a draft, a clip is shown as its first frame with a slow camera move. */
 export const drawsClipsAsStills = (quality: MediaQuality) => quality === "draft";
@@ -52,9 +58,14 @@ export function clipOptions(spec: Chosen, model: string, sceneMs: number, keepAu
 }
 
 /** What a picture or clip that is still to be made will cost, its first frame included. */
-export function estimateMediaRefUsd(spec: Chosen, scene: Pick<Scene, "durationMs">, ref: MediaRef | null): number {
+export function estimateMediaRefUsd(spec: Chosen, scene: Pick<Scene, "durationMs" | "dialogue">, ref: MediaRef | null): number {
   const g = ref?.generate;
   if (!g || ref.assetId) return 0;
+  if (g.speaks) {
+    // A draft keeps the photo still and only makes the voice.
+    const voice = estimateMediaUsd(speechModelFor(spec), scene.dialogue);
+    return drawsClipsAsStills(spec.mediaQuality) ? voice : voice + estimateMediaUsd(presenterModelFor(spec), "", { resolution: "1080p", duration: String(spokenSeconds(scene.dialogue)) });
+  }
   const image = estimateMediaUsd(g.model && g.kind === "image" ? g.model : imageModelFor(spec, g.allowText), "");
   if (g.kind === "image") return image;
   if (drawsClipsAsStills(spec.mediaQuality)) return g.sourceAssetId ? 0 : image;
@@ -72,7 +83,7 @@ export function estimateSpecUsd(spec: CreationSpec): number {
   let usd = spec.cast.filter((c) => !c.sheetAssetId).length * estimateMediaUsd(imageModelFor(spec), "");
   for (const scene of spec.scenes) {
     usd += estimateMediaRefUsd(spec, scene, scene.media) + estimateMediaRefUsd(spec, scene, scene.background);
-    if (spec.audio.voice.enabled && scene.narration.trim()) usd += estimateMediaUsd(spec.audio.voice.model ?? speechModelFor(spec), scene.narration);
+    if (spec.audio.voice.enabled && scene.narration.trim() && !speakerOf(scene)) usd += estimateMediaUsd(spec.audio.voice.model ?? speechModelFor(spec), scene.narration);
   }
   if (spec.audio.music.prompt.trim() && !spec.audio.music.assetId) usd += estimateMediaUsd(DEFAULT_MEDIA_MODELS.music, "");
   return cents(usd);

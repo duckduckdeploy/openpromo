@@ -9,6 +9,7 @@ import { writeFromTemplate } from "./template-writer";
 import { writeCreation, type AssetSummary } from "./writer";
 
 /** Writing a creation and starting its render: used by the routes and by the job that makes a month. */
+import { requireConsent } from "./presenter";
 
 export type Project = typeof schema.projects.$inferSelect;
 export type Creation = typeof schema.creations.$inferSelect;
@@ -107,6 +108,7 @@ export async function startRender(project: Project, creation: Creation, input: R
   // Checked again here: the saved checks may predate a brand edit or a change in the rules.
   const saved = creationSpec.parse(creation.spec);
   const spec = input.mediaQuality ? inQuality(saved, input.mediaQuality) : saved;
+  await requireConsent(project.id, spec);
   const checks = checkCreation({ type: creation.type, spec, brand, pages: await pageTexts(project.id), caption: creation.caption });
   await dataDb.update(schema.creations).set({ checks }).where(eq(schema.creations.id, creation.id));
   const errors = checks.filter((c) => c.level === "error");

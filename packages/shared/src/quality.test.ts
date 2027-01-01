@@ -2,7 +2,7 @@ import { mediaModel } from "@openpromo/hybridapi/media-models";
 import { describe, expect, it } from "vitest";
 import { clipOptions, creationSpec, estimateSpecUsd, estimateTemplateUsd, imageModelFor, inQuality, MEDIA_QUALITY_KEYS, speechModelFor, TEMPLATES, videoModelFor } from "./index";
 
-const recipe = { prompt: "Steam rises", model: null, sourceAssetId: null, keyframe: "A loaf on a board", castIds: [], referenceAssetIds: [], allowText: false, take: 0 };
+const recipe = { prompt: "Steam rises", model: null, sourceAssetId: null, keyframe: "A loaf on a board", castIds: [], referenceAssetIds: [], allowText: false, speaks: false, take: 0 };
 const reel = (over: Record<string, unknown> = {}) =>
   creationSpec.parse({
     cast: [{ id: "c1", name: "Ada", description: "A baker" }],

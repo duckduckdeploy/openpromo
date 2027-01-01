@@ -3,7 +3,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, toSrt, videoDocument, type CaptionCue, type DocumentInput, type RenderAssets, type SpokenLine, type VoiceClip } from "@openpromo/render";
-import { clipOptions, CREATION_TYPES, creationSpec, drawsClipsAsStills, getTemplate, imageModelFor, MEDIA_FORMATS, speechModelFor, videoModelFor, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
+import { clipOptions, CREATION_TYPES, creationSpec, drawsClipsAsStills, getTemplate, imageModelFor, MEDIA_FORMATS, presenterModelFor, speakerOf, speechModelFor, videoModelFor, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
 import { nearestAspectRatio } from "@openpromo/hybridapi";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../../db";
@@ -98,8 +98,55 @@ function firstFrameSize(resolution: string | undefined, wide: boolean): { width:
   return wide ? { width: long, height: short } : { width: short, height: long };
 }
 
+/** One spoken line in the creation's voice. */
+const speak = (ctx: Ctx, sceneId: string, text: string) =>
+  make(ctx, {
+    target: `scene:${sceneId}:voice`,
+    kind: "speech",
+    role: "voice",
+    prompt: text,
+    model: ctx.spec.audio.voice.model ?? speechModelFor(ctx.spec),
+    options: ctx.spec.audio.voice.voice ? { voice: ctx.spec.audio.voice.voice } : {},
+    name: `Voice: ${text.slice(0, 60)}`,
+  });
+
+/** HybridAPI's limit for one lip-synced clip. */
+const MAX_SPEECH_MS = 60_000;
+
+/** A photo that says the scene's dialogue: the voice first, then the clip made to fit it. */
+async function fillSpeaker(ctx: Ctx, ref: MediaRef, target: string, dialogue: string): Promise<void> {
+  const recipe = ref.generate!;
+  const photo = recipe.sourceAssetId;
+  const words = dialogue.trim();
+  if (!photo || !words) throw new Error(photo ? "The presenter has nothing to say. Write their words first." : "Choose a photo for the presenter.");
+  if (drawsClipsAsStills(ctx.spec.mediaQuality)) ref.assetId = photo;
+  else {
+    const voice = await speak(ctx, target.split(":")[1]!, words);
+    if (!voice.durationMs || voice.durationMs > MAX_SPEECH_MS) throw new Error("The presenter's words take longer than 60 seconds to say. Shorten them.");
+    const clip = await make(ctx, {
+      target,
+      kind: "video",
+      role: "broll",
+      model: presenterModelFor(ctx.spec),
+      prompt: recipe.prompt,
+      options: { resolution: "1080p" },
+      referenceAssetIds: [photo],
+      // The clip takes the photo's shape, so the photo gets the video's first.
+      referenceSize: MEDIA_FORMATS[ctx.format],
+      speechAssetId: voice.id,
+      name: `Presenter: ${words.slice(0, 60)}`,
+      take: recipe.take,
+    });
+    ref.assetId = clip.id;
+    ref.keepAudio = true;
+  }
+  ref.made = recipe;
+  ref.generate = null;
+}
+
 async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "broll" | "photo", target: string, sceneMs = 6000, dialogue = ""): Promise<void> {
   if (!ref?.generate || ref.assetId) return;
+  if (ref.generate.speaks) return fillSpeaker(ctx, ref, target, dialogue);
   const { width, height } = MEDIA_FORMATS[ctx.format];
   const kind = ref.generate.kind;
   const style = styleOf(ctx);
@@ -209,27 +256,21 @@ export async function fillSceneMedia(ctx: Ctx): Promise<void> {
   await fillCast(ctx);
   await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
     await fillMedia(ctx, scene.media, "photo", `scene:${scene.id}:media`, scene.durationMs, scene.dialogue);
-    await fillMedia(ctx, scene.background, "background", `scene:${scene.id}:background`, scene.durationMs);
+    await fillMedia(ctx, scene.background, "background", `scene:${scene.id}:background`, scene.durationMs, scene.dialogue);
   });
 }
+
+/** What the voiceover says in a scene. A presenter's clip has its own voice; in a draft, the still photo needs one. */
+const voiceover = (ctx: Ctx, scene: CreationSpec["scenes"][number]) => (!speakerOf(scene) ? scene.narration : drawsClipsAsStills(ctx.spec.mediaQuality) ? scene.dialogue : "").trim();
 
 /** One voice line per scene with narration; their lengths decide the scene timings. */
 async function fillVoice(ctx: Ctx): Promise<Map<string, Asset>> {
   const lines = new Map<string, Asset>();
   if (!ctx.spec.audio.voice.enabled) return lines;
   await eachLimit(ctx, ctx.spec.scenes, MEDIA_PARALLEL, async (scene) => {
-    const text = scene.narration.trim();
+    const text = voiceover(ctx, scene);
     if (!text) return;
-    const asset = await make(ctx, {
-      target: `scene:${scene.id}:voice`,
-      kind: "speech",
-      role: "voice",
-      prompt: text,
-      model: ctx.spec.audio.voice.model ?? speechModelFor(ctx.spec),
-      options: ctx.spec.audio.voice.voice ? { voice: ctx.spec.audio.voice.voice } : {},
-      name: `Voice: ${text.slice(0, 60)}`,
-    });
-    lines.set(scene.id, asset);
+    lines.set(scene.id, await speak(ctx, scene.id, text));
   });
   return lines;
 }
@@ -443,7 +484,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
     const startMs = timing.starts[i]! + 150;
     voiceClips.push({ path: file, startMs, durationMs: line.durationMs });
     const voiced = ctx.spec.captions === "none" ? [] : await voicedSpans(path.join(folder.dir, file), line.durationMs);
-    spoken.push({ text: scene.narration, startMs, durationMs: line.durationMs, voiced, emphasis: scene.emphasis });
+    spoken.push({ text: voiceover(ctx, scene), startMs, durationMs: line.durationMs, voiced, emphasis: scene.emphasis });
   }
   const captions: CaptionCue[] = ctx.spec.captions === "none" ? [] : captionCues(spoken, captionLimits(captionPreset(ctx.spec.captions, ctx.spec.captionStyle)));
 

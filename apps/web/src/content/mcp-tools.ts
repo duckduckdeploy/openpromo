@@ -55,6 +55,7 @@ export const MCP_TOOLS: McpTool[] = [
   { name: 'list_reviews', group: 'Ideas', does: 'Saved Google reviews, each with the part that fits on screen.', cost: 'Free' },
   { name: 'find_business', group: 'Ideas', does: 'Find the business on Google Maps, to read its reviews.', cost: '$0.07' },
   { name: 'refresh_reviews', group: 'Ideas', does: 'Read the best Google reviews of the business.', cost: 'About $0.02' },
+  { name: 'create_presenter_video', group: 'Creations and renders', does: 'A photo of a person says a script to camera. Needs the person’s consent, confirmed by you.', cost: 'Free; rendering pays about $0.11 a second spoken' },
   { name: 'create_review_post', group: 'Creations and renders', does: 'An image, carousel or reel that quotes reviews word for word. Not written by AI.', cost: 'Free; rendering a reel pays for voice and music' },
   { name: 'list_creations', group: 'Creations and renders', does: 'Images, carousels, reels, promo videos and tutorials, with status and latest render.', cost: 'Free' },
   {

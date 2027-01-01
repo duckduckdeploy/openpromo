@@ -14,6 +14,7 @@ import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { wavSeconds } from "@openpromo/hybridapi";
 import sharp from "sharp";
 import { ffmpeg } from "../lib/ffmpeg";
 
@@ -85,10 +86,16 @@ async function fakeFile(args: string[], ext: string, mimeType: string): Promise<
 
 const isSpeech = (model: string) => /voice|tts|eleven|aura|fish|speech|kokoro|orpheus/i.test(model);
 const isMusic = (model: string) => /lyria|music/i.test(model);
+const isLipSync = (model: string) => /^heygen\//.test(model);
 const isVideo = (model: string) => /veo|kling|sora|seedance|hailuo|runway|wan|video/i.test(model);
 
 /** Finishes a queued job: the file it would have made, and a price like the real one. */
-async function completeJob(job: { model: string; prompt: string; options: Record<string, unknown> }) {
+async function completeJob(job: { model: string; prompt: string; options: Record<string, unknown>; speechSeconds?: number }) {
+  if (isLipSync(job.model)) {
+    const seconds = job.speechSeconds!;
+    const video = await fakeFile(["-f", "lavfi", "-i", "color=c=0x445566:s=360x640:r=25", "-f", "lavfi", "-i", "anullsrc=r=44100:cl=mono", "-t", String(seconds), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-preset", "ultrafast", "-c:a", "aac"], "mp4", "video/mp4");
+    return { costUsd: Math.round((job.model.endsWith("turbo") ? 0.106 : 0.211) * seconds * 1000) / 1000, result: { video } };
+  }
   if (isSpeech(job.model)) {
     // About 15 characters a second, like a natural read.
     const seconds = Math.max(1, Math.round((job.prompt.length / 15) * 10) / 10);
@@ -176,7 +183,7 @@ export type FakeHybridApi = {
   /** Per-path queue of error replies; each entry answers one request, then is removed. */
   failures: Map<string, { status: number; code: string; message?: string }[]>;
   /** Media jobs by id. Set `failNext` to make the next submitted job fail. */
-  jobs: Map<string, { model: string; prompt: string; options: Record<string, unknown>; polls: number; fail?: string }>;
+  jobs: Map<string, { model: string; prompt: string; options: Record<string, unknown>; polls: number; fail?: string; speechSeconds?: number }>;
   failNextJob: (message: string) => void;
   close(): Promise<void>;
 };
@@ -243,8 +250,11 @@ export async function startFakeHybridApi(port = 0): Promise<FakeHybridApi> {
       if (queued(pathname)) return;
       if (pathname === "/v1/media/queue") {
         if (!body.model || !body.prompt) return send(400, { ok: false, error: { code: "VALIDATION_ERROR", message: "model and prompt are required" } });
+        // As the real model: one photo and its speech, and nothing that the audio or the photo decides.
+        const speechSeconds = isLipSync(body.model) ? wavSeconds(body.audioData?.base64) : undefined;
+        if (isLipSync(body.model) && (!speechSeconds || speechSeconds > 60 || !body.imageData?.base64 || body.options?.duration || body.options?.aspectRatio)) return send(400, { ok: false, error: { code: "VALIDATION_ERROR", message: "Send one image and up to 60 seconds of speech, without duration or aspectRatio" } });
         const jobId = randomUUID();
-        jobs.set(jobId, { model: body.model, prompt: body.prompt, options: body.options ?? {}, polls: 0, fail: failNext });
+        jobs.set(jobId, { model: body.model, prompt: body.prompt, options: body.options ?? {}, polls: 0, fail: failNext, speechSeconds });
         failNext = undefined;
         return send(200, { ok: true, data: { jobId, status: "pending", model: body.model, category: "text-to-image", createdAt: new Date().toISOString() } });
       }

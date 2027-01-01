@@ -275,6 +275,7 @@ export default function RestApiPage() {
           ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
+          ['POST /api/projects/:id/presenter', <span key="pv">A photo that says a script to camera. Body: {code('{ "assetId", "script": 10–600 characters, "consent": true, "type"?: "reel" | "promo", "title"?, "voice"? }')}. Send <code>consent</code> only when the person in the photo agreed, or is not a real person. Free; <code>estimateUsd</code> is what rendering will cost.</span>],
           ['POST /api/creations/:id/translate', <span key="tr">A copy in another language, reusing pictures, clips and music. Body: {code('{ "language": "es" }')}. <code>notes</code> names what stays in the first language.</span>],
           ['GET /api/projects/:id/members', 'Who works on a project: owner, editors and viewers. Viewers can read and download; everything else needs an editor. Inviting and removing people is done in the dashboard.'],
           ['GET /api/projects/:id/reviews', 'Saved Google reviews, and the business they are from.'],

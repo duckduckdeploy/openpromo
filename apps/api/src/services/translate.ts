@@ -1,5 +1,5 @@
 import { checkCreation, readingSeconds } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, LANGUAGES, type CreationSpec, type Language } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, LANGUAGES, sayAgain, speakerOf, type CreationSpec, type Language } from "@openpromo/shared";
 import type { HybridApi } from "@openpromo/hybridapi";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
@@ -63,6 +63,7 @@ Rules:
 
   const video = spec.scenes.some((s) => s.narration.trim() || s.dialogue.trim());
   for (const scene of spec.scenes) {
+    sayAgain(scene);
     const spoken = `${scene.narration} ${scene.dialogue}`.toLowerCase();
     scene.emphasis = (data.emphasis.find((e) => e.scene === scene.id)?.words ?? []).filter((w) => w.trim() && w.length <= 40 && spoken.includes(w.toLowerCase())).slice(0, 3);
     // A clip keeps its length; other scenes get the time the new words need.
@@ -94,8 +95,10 @@ export async function translateCreation(project: Project, creation: Creation, la
     .returning();
   const numbered = (fits: (scene: CreationSpec["scenes"][number]) => boolean) => spec.scenes.flatMap((s, i) => (fits(s) ? [i + 1] : [])).join(", ");
   const lettered = numbered((s) => [s.media, s.background].some((ref) => ref?.assetId && ref.made?.allowText));
-  const spoken = CREATION_TYPES[creation.type].video ? numbered((s) => Boolean(s.dialogue.trim() && s.media?.assetId)) : "";
+  const spoken = CREATION_TYPES[creation.type].video ? numbered((s) => Boolean(s.dialogue.trim() && s.media?.assetId && !speakerOf(s))) : "";
+  const presenter = numbered((s) => Boolean(speakerOf(s)));
   const notes = [
+    presenter && `The presenter in scene ${presenter} says it in ${LANGUAGES[language]} once it is rendered, which pays for a new clip.`,
     lettered && `The picture in scene ${lettered} has words drawn into it, which are still in the first language.`,
     spoken && `The person in scene ${spoken} still speaks the first language, with ${LANGUAGES[language]} captions. Making the clip again changes the speech.`,
   ].filter((n): n is string => Boolean(n));

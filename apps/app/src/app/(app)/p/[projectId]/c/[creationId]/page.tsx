@@ -8,6 +8,8 @@ import {
   creationSpec,
   type CreationSpec,
   estimateSpecUsd,
+  sayAgain,
+  speakerOf,
   inQuality,
   MEDIA_FORMATS,
   MEDIA_QUALITY,
@@ -596,9 +598,25 @@ export default function CreationEditor() {
                       </Select>
                     </Field>
                   </div>
-                  <Field label="Voiceover" hint="The scene lasts at least as long as this takes to say.">
-                    <Textarea value={scene.narration} onChange={(e) => updateScene((s) => void (s.narration = e.target.value))} rows={3} />
-                  </Field>
+                  {speakerOf(scene) ? (
+                    <Field label="What the presenter says" hint="New words make a new clip, at the price shown when you render.">
+                      <Textarea
+                        value={scene.dialogue}
+                        maxLength={600}
+                        onChange={(e) =>
+                          updateScene((s) => {
+                            s.dialogue = e.target.value;
+                            sayAgain(s);
+                          })
+                        }
+                        rows={4}
+                      />
+                    </Field>
+                  ) : (
+                    <Field label="Voiceover" hint="The scene lasts at least as long as this takes to say.">
+                      <Textarea value={scene.narration} onChange={(e) => updateScene((s) => void (s.narration = e.target.value))} rows={3} />
+                    </Field>
+                  )}
                   {spec.captions !== "none" && (
                     <Field label="Caption keywords" hint="Words from the voiceover the captions show in colour, separated by commas. Numbers are always highlighted.">
                       <Input

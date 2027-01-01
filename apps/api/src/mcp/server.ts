@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { NARRATOR_VOICES } from "../services/template-writer";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
 import { LANGUAGE_KEYS, COUNTRIES } from "@openpromo/shared";
@@ -284,6 +285,20 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     "Read the business's best Google reviews. Give place_id from find_business the first time. About $0.02.",
     { project_id: projectId, place_id: z.string().optional() },
     async (a) => rest("POST", `/projects/${await resolveProject(a.project_id)}/reviews/refresh`, { placeId: a.place_id }),
+  );
+  tool(
+    "create_presenter_video",
+    "Make a photo of a person say a script to camera, lips in sync, with captions. Ask the user whether the person in the photo agreed to this (or is not a real person), and set consent only on their own yes: never assume it. Free; rendering pays about $0.11 for each second spoken ($0.22 in best), so show the user estimateUsd and get a yes before render_creation. media_quality draft shows the photo with the voice for about a cent.",
+    {
+      project_id: projectId,
+      photo_asset_id: z.string().uuid().describe("From list_assets: one person, facing the camera"),
+      script: z.string().min(10).max(600).describe("What they say, about 13 characters a second"),
+      consent: z.boolean().describe("The user confirmed that the person agreed, or is not a real person"),
+      type: z.enum(["reel", "promo"]).optional().describe("reel is vertical (the default), promo is wide"),
+      title: z.string().max(200).optional(),
+      voice: z.enum(Object.keys(NARRATOR_VOICES) as [keyof typeof NARRATOR_VOICES]).optional(),
+    },
+    async (a) => pick((await rest("POST", `/projects/${await resolveProject(a.project_id)}/presenter`, { assetId: a.photo_asset_id, script: a.script, consent: a.consent, type: a.type, title: a.title, voice: a.voice })) as Json, ["id", "type", "title", "checks", "status", "estimateUsd"]),
   );
   tool(
     "create_review_post",
