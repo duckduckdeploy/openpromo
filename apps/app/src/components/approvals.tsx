@@ -34,12 +34,12 @@ export function useAskApproval(projectId: string) {
 }
 
 /** The address to send, with a copy button. */
-export function ShareLink({ url }: { url: string }) {
+export function ShareLink({ url, label = "Link for the client" }: { url: string; label?: string }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
   return (
     <div className="flex min-w-0 flex-1 items-center gap-2">
-      <Input id={id} readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label="Link for the client" className="min-w-0 flex-1 font-mono text-xs" />
+      <Input id={id} readOnly value={url} onFocus={(e) => e.currentTarget.select()} aria-label={label} className="min-w-0 flex-1 font-mono text-xs" />
       <Button
         size="sm"
         onClick={async () => {
@@ -49,7 +49,7 @@ export function ShareLink({ url }: { url: string }) {
       >
         {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />} {copied ? "Copied" : "Copy"}
       </Button>
-      <a href={url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink" aria-label="Open the page as the client sees it">
+      <a href={url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink" aria-label="Open the link">
         <ExternalLink className="size-4" aria-hidden />
       </a>
     </div>

@@ -3,7 +3,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
 import { signedAssetUrl } from "../lib/asset-links";
-import { requireProject, requireUser } from "../lib/context";
+import { requireAccess, requireProject, requireUser } from "../lib/context";
 import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
 import { agencyOf } from "../services/agency";
 import { approvalId, approvalUrl, standing } from "../services/approvals";
@@ -30,7 +30,7 @@ async function openLink(token: string) {
 export async function approvalRoutes(app: FastifyInstance) {
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/approvals", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const links = await dataDb.select().from(schema.approvalLinks).where(eq(schema.approvalLinks.projectId, project.id)).orderBy(desc(schema.approvalLinks.createdAt)).limit(50);
     const items = links.length ? await dataDb.select().from(schema.approvalItems).where(inArray(schema.approvalItems.linkId, links.map((l) => l.id))) : [];
     const posts = new Map((await postsById([...new Set(items.map((i) => i.creationId))])).map((p) => [p.id, p]));
@@ -56,7 +56,7 @@ export async function approvalRoutes(app: FastifyInstance) {
   // Makes a page for the client with the finished posts of some days, or chosen ones.
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/approvals", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const input = parse(
       z.object({
         title: z.string().trim().max(120).optional(),
@@ -98,8 +98,8 @@ export async function approvalRoutes(app: FastifyInstance) {
   app.delete<{ Params: { linkId: string } }>("/approvals/:linkId", async (request) => {
     const user = await requireUser(request);
     const id = uuidParam(request.params.linkId, "Link");
-    const [row] = await dataDb.select({ userId: schema.projects.userId }).from(schema.approvalLinks).innerJoin(schema.projects, eq(schema.projects.id, schema.approvalLinks.projectId)).where(eq(schema.approvalLinks.id, id));
-    if (!row || row.userId !== user.id) throw notFound("Link");
+    const [row] = await dataDb.select({ project: { id: schema.projects.id, userId: schema.projects.userId } }).from(schema.approvalLinks).innerJoin(schema.projects, eq(schema.projects.id, schema.approvalLinks.projectId)).where(eq(schema.approvalLinks.id, id));
+    await requireAccess(user, row?.project, "Link");
     await dataDb.delete(schema.approvalLinks).where(eq(schema.approvalLinks.id, id));
     return { ok: true, data: { deleted: true } };
   });

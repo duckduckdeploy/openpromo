@@ -24,7 +24,7 @@ export async function exportRoutes(app: FastifyInstance) {
   // without signing in for a day.
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/export", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { from, to } = parse(dayRange, request.query);
     const posts = await plannedPosts(project.id, from, to);
     return {
@@ -41,14 +41,14 @@ export async function exportRoutes(app: FastifyInstance) {
     const { projectId } = request.params;
     const [project] = isSignedExportRequest(projectId, from, to, request.query as Record<string, unknown>)
       ? await dataDb.select().from(schema.projects).where(eq(schema.projects.id, projectId))
-      : [await requireProject((await requireUser(request)).id, projectId)];
+      : [await requireProject(await requireUser(request), projectId)];
     if (!project) throw notFound("Project");
     return sendZip(reply, `${project.name} ${from} to ${to}`, await plannedPosts(project.id, from, to));
   });
 
   app.get<{ Params: { creationId: string } }>("/creations/:creationId/export.zip", async (request, reply) => {
     const user = await requireUser(request);
-    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const { creation } = await requireCreation(user, request.params.creationId);
     return sendZip(reply, creation.title, await postsById([creation.id]));
   });
 }

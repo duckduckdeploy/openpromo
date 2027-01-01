@@ -38,7 +38,7 @@ export async function planRoutes(app: FastifyInstance) {
   // How far the newest plan is, and with from and to, what filling those days would cost. Free.
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/plan", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const query = request.query as Record<string, unknown>;
     let estimate = null;
     if (query.from !== undefined || query.to !== undefined) {
@@ -52,7 +52,7 @@ export async function planRoutes(app: FastifyInstance) {
   // Writes a post for every free posting day, in the background, for at most maxUsd.
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/plan", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     readyBrand(project);
     const { from, to } = parse(dayRange, request.body);
     const input = parse(
@@ -80,7 +80,7 @@ export async function planRoutes(app: FastifyInstance) {
     const id = uuidParam(request.params.planId, "Plan");
     const [row] = await dataDb.select({ projectId: schema.contentPlans.projectId }).from(schema.contentPlans).where(eq(schema.contentPlans.id, id));
     if (!row) throw notFound("Plan");
-    await requireProject(user.id, row.projectId);
+    await requireProject(user, row.projectId);
     await dataDb.update(schema.contentPlans).set({ status: "stopped", finishedAt: new Date() }).where(and(eq(schema.contentPlans.id, id), inArray(schema.contentPlans.status, ["queued", "running"])));
     return { ok: true, data: await latestPlan(row.projectId) };
   });
@@ -88,7 +88,7 @@ export async function planRoutes(app: FastifyInstance) {
   // What rendering every planned creation of these days costs, and which cannot be rendered. Free.
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/renders/estimate", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { from, to } = parse(dayRange, request.query);
     const { mediaQuality } = parse(z.object({ mediaQuality: z.enum(MEDIA_QUALITY_KEYS).optional() }), request.query);
     const found = await toRender(project, from, to, mediaQuality);
@@ -97,7 +97,7 @@ export async function planRoutes(app: FastifyInstance) {
 
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/renders", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { from, to } = parse(dayRange, request.body);
     const input = parse(z.object({ mediaQuality: z.enum(MEDIA_QUALITY_KEYS).optional(), maxUsd: z.number().min(0).max(10_000) }), request.body);
     const found = await toRender(project, from, to, input.mediaQuality);

@@ -7,8 +7,12 @@ import type { Me } from "./auth";
 
 export type BrandStatus = "new" | "ingesting" | "ready" | "failed";
 
+/** What you may do in a project. */
+export type Role = "owner" | "editor" | "viewer";
+
 export type ProjectSummary = {
   id: string;
+  role: Role;
   name: string;
   url: string;
   domain: string;
@@ -21,6 +25,7 @@ export type ProjectSummary = {
 
 export type Project = {
   id: string;
+  role: Role;
   name: string;
   url: string;
   domain: string;

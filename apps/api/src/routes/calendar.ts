@@ -22,7 +22,7 @@ export async function calendarRoutes(app: FastifyInstance) {
    */
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/calendar", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { from, to } = parse(dayRange, request.query);
 
     const { creations, ideas, renders } = schema;

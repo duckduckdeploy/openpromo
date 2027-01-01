@@ -1,23 +1,13 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
 import { desc, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import { env } from "../env";
+import { readSignedId, signedId } from "../lib/signed-id";
 
-/**
- * A client opens a link like /review/<id>.<signature> without an account. The signature is made from
- * the id, so the link can be shown again later and nothing secret is stored; deleting the row ends it.
- */
-const sign = (id: string) => createHmac("sha256", env.AUTH_SECRET).update(`approval-link:${id}`).digest("base64url");
-
-export const approvalUrl = (id: string) => `${env.APP_URL.replace(/\/+$/, "")}/review/${id}.${sign(id)}`;
+/** A client opens a link like /review/<signed id> without an account. */
+export const approvalUrl = (id: string) => `${env.APP_URL.replace(/\/+$/, "")}/review/${signedId("approval-link", id)}`;
 
 /** The link's id if the token is genuine. */
-export function approvalId(token: string): string | null {
-  const [id = "", given = ""] = token.split(".");
-  const expected = Buffer.from(sign(id));
-  const actual = Buffer.from(given);
-  return /^[0-9a-f-]{36}$/.test(id) && expected.length === actual.length && timingSafeEqual(expected, actual) ? id : null;
-}
+export const approvalId = (token: string) => readSignedId("approval-link", token);
 
 /** What the client sees of a creation: its scenes and its caption. Any change to them is another version. */
 export const versionOf = sql<string>`md5(md5(${schema.creations.spec}::text) || ${schema.creations.caption})`;

@@ -6,7 +6,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
 import type { AssetRole } from "../db/data-schema";
-import { requireProject, requireUser } from "../lib/context";
+import { type Accessor, requireAccess, requireProject, requireUser } from "../lib/context";
 import { isSignedAssetRequest } from "../lib/asset-links";
 import { badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { deleteAsset, localFile, saveAsset } from "../lib/media-store";
@@ -22,14 +22,15 @@ async function findAsset(assetId: string) {
   return asset;
 }
 
-async function requireAsset(userId: string, assetId: string) {
+async function requireAsset(user: Accessor, assetId: string) {
   const [asset] = await dataDb
-    .select({ asset: schema.assets, userId: schema.projects.userId })
+    .select({ asset: schema.assets, project: { id: schema.projects.id, userId: schema.projects.userId } })
     .from(schema.assets)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.assets.projectId))
     .where(eq(schema.assets.id, uuidParam(assetId, "Asset")))
     .limit(1);
-  if (!asset || asset.userId !== userId) throw notFound("Asset");
+  await requireAccess(user, asset?.project, "Asset");
+  if (!asset) throw notFound("Asset");
   return asset.asset;
 }
 
@@ -38,7 +39,7 @@ export async function assetRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/assets", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const query = parse(
       z.object({ role: z.string().optional(), creationId: z.string().uuid().optional(), limit: z.coerce.number().int().min(1).max(500).default(200) }),
       request.query,
@@ -65,7 +66,7 @@ export async function assetRoutes(app: FastifyInstance) {
   app.get<{ Params: { assetId: string } }>("/assets/:assetId/file", async (request, reply) => {
     const asset = isSignedAssetRequest(request.params.assetId, request.query as Record<string, unknown>)
       ? await findAsset(request.params.assetId)
-      : await requireAsset((await requireUser(request)).id, request.params.assetId);
+      : await requireAsset(await requireUser(request), request.params.assetId);
     const download = (request.query as { download?: string }).download === "1";
     const cdn = download ? null : publicUrl(asset.path);
     if (cdn) return reply.header("cache-control", "private, max-age=3600").redirect(cdn, 302);
@@ -93,7 +94,7 @@ export async function assetRoutes(app: FastifyInstance) {
   // Upload a logo, product photo, clip or track of your own: multipart, one "file" field.
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/assets", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const part = await request.file();
     if (!part) throw badRequest("Send the file as multipart form data in a field named file.");
     const role = (part.fields.role as { value?: string } | undefined)?.value ?? "photo";
@@ -113,7 +114,7 @@ export async function assetRoutes(app: FastifyInstance) {
 
   app.patch<{ Params: { assetId: string } }>("/assets/:assetId", async (request) => {
     const user = await requireUser(request);
-    const asset = await requireAsset(user.id, request.params.assetId);
+    const asset = await requireAsset(user, request.params.assetId);
     const input = parseChanges(z.object({ name: z.string().trim().min(1).max(200).optional(), role: z.enum(UPLOAD_ROLES).optional() }), request.body);
     const [updated] = await dataDb.update(schema.assets).set(input).where(eq(schema.assets.id, asset.id)).returning();
     return { ok: true, data: updated };
@@ -121,7 +122,7 @@ export async function assetRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { assetId: string } }>("/assets/:assetId", async (request) => {
     const user = await requireUser(request);
-    const asset = await requireAsset(user.id, request.params.assetId);
+    const asset = await requireAsset(user, request.params.assetId);
     await deleteAsset(asset);
     return { ok: true };
   });
