@@ -1,4 +1,5 @@
-import { estimateMediaUsd } from './media-models';
+import { estimateMediaUsd, mediaModel } from './media-models';
+import { wavSeconds } from './wav';
 import type { EndpointData, EndpointParams, HybridEndpoint } from './types/index';
 
 export type PriceRule =
@@ -98,7 +99,10 @@ export function estimateCost<E extends HybridEndpoint>(endpoint: E, params?: End
     case 'media': {
       if (endpoint !== '/v1/media/queue') return range(0, 0);
       const p = asDict(params);
-      const estimate = estimateMediaUsd(String(p.model ?? ''), String(p.prompt ?? ''), asDict(p.options) as { duration?: string; resolution?: string; generateAudio?: boolean });
+      const options = asDict(p.options) as { duration?: string; resolution?: string; generateAudio?: boolean };
+      // A lip-synced clip is as long as its audio, and takes no duration of its own.
+      const spoken = mediaModel(String(p.model ?? ''))?.lipSync ? (wavSeconds(asDict(p.audioData).base64) ?? 60) : undefined;
+      const estimate = estimateMediaUsd(String(p.model ?? ''), String(p.prompt ?? ''), spoken === undefined ? options : { ...options, duration: String(spoken) });
       return range(estimate, estimate);
     }
   }

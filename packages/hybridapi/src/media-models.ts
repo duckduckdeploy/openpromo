@@ -30,6 +30,8 @@ export interface MediaModel {
    * cheaper) without. Models add sound unless told not to, so a muted clip should say so.
    */
   perSecond?: Readonly<Record<string, { sound: number; silent?: number }>>;
+  /** Video: one photo speaks the audio sent with it (`audioData`). Length follows the audio, shape the photo. */
+  lipSync?: boolean;
   /** Other ids that run this model; kept so that saved creations still find it. */
   aliases?: readonly string[];
   /** Estimated USD for one output: images and music per item, video per second, speech per 1,000 characters. */
@@ -233,6 +235,32 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     resolutions: ['720p'],
     perSecond: { '720p': { sound: 0.214, silent: 0.143 } },
     estimateUsd: 0.214,
+  },
+  // A photo that speaks (per second of the audio)
+  {
+    id: 'heygen/heygen-avatar-6-turbo',
+    aliases: ['lip-sync-turbo'],
+    kind: 'video',
+    label: 'HeyGen Avatar 6 Turbo',
+    note: 'A photo speaks your voiceover, lips in sync',
+    aspectRatios: [],
+    acceptsImage: true,
+    lipSync: true,
+    resolutions: ['1080p', '2K'],
+    perSecond: { '1080p': { sound: 0.106 }, '2K': { sound: 0.185 } },
+    estimateUsd: 0.106,
+  },
+  {
+    id: 'heygen/heygen-avatar-6',
+    kind: 'video',
+    label: 'HeyGen Avatar 6',
+    note: 'A photo speaks your voiceover; the best quality, at twice the price',
+    aspectRatios: [],
+    acceptsImage: true,
+    lipSync: true,
+    resolutions: ['1080p'],
+    perSecond: { '1080p': { sound: 0.211 } },
+    estimateUsd: 0.211,
   },
   // Speech (per 1,000 characters, $0.01 minimum per job)
   {

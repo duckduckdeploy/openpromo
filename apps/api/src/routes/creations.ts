@@ -1,7 +1,9 @@
 import { createHash } from "node:crypto";
+import { NARRATOR_VOICES } from "../services/template-writer";
+import { createPresenter } from "../services/presenter";
 import { dayBriefs, occasionBrief, occasionsOf } from "../services/dates";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat, addDays } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat, addDays, sayAgain, sceneRefs, speakerOf } from "@openpromo/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -238,6 +240,25 @@ export async function creationRoutes(app: FastifyInstance) {
     return { ok: true, data: { items, spentUsd: Math.round(jobs.reduce((sum, j) => sum + (j.costUsd ?? 0), 0) * 10_000) / 10_000 } };
   });
 
+  // A photo that says a script. Free: rendering pays for the voice and the clip (estimateUsd).
+  app.post<{ Params: { projectId: string } }>("/projects/:projectId/presenter", async (request, reply) => {
+    const user = await requireUser(request);
+    const project = await requireProject(user, request.params.projectId);
+    const input = parse(
+      z.object({
+        assetId: z.uuid(),
+        script: z.string().trim().min(10).max(600),
+        type: z.enum(["reel", "promo"]).default("reel"),
+        title: z.string().trim().min(1).max(200).optional(),
+        voice: z.enum(Object.keys(NARRATOR_VOICES) as [keyof typeof NARRATOR_VOICES]).optional(),
+        consent: z.literal(true, "must be true: the person in the photo agreed to speak in this video, or is not a real person"),
+      }),
+      request.body,
+    );
+    const { creation, estimateUsd } = await createPresenter(project, user.id, input);
+    return reply.status(201).send({ ok: true, data: { ...creation, estimateUsd } });
+  });
+
   // Saves edits (text, layouts, pictures, timing, audio). The checks run again on every save.
   app.put<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
     const user = await requireUser(request);
@@ -257,6 +278,11 @@ export async function creationRoutes(app: FastifyInstance) {
     if (creation.status === "rendering") throw renderingConflict();
     if (revision !== undefined && revision !== creation.revision) throw outOfDate();
     const spec = input.spec ?? creation.spec;
+    // Other words for a presenter need another clip, also when the editor did not ask for one.
+    for (const scene of input.spec?.scenes ?? []) {
+      const before = creation.spec.scenes.find((s) => s.id === scene.id);
+      if (before && before.dialogue !== scene.dialogue && speakerOf(scene)?.assetId === speakerOf(before)?.assetId) sayAgain(scene);
+    }
     if (creation.type === "image" && spec.scenes.length > 1) throw badRequest("An image has one scene.");
     const checks = project.brand ? checkCreation({ type: creation.type, spec, brand: withOffer(project, project.brand), pages: await pageTexts(project.id), caption: input.caption ?? creation.caption }) : creation.checks;
     const [updated] = await dataDb
@@ -298,6 +324,8 @@ export async function creationRoutes(app: FastifyInstance) {
     const brand = readyBrand(project);
     const ids = new Set<string>();
     if (brand.visual.logoAssetId) ids.add(brand.visual.logoAssetId);
+    // A presenter whose clip is not made yet is shown as the photo.
+    for (const ref of creation.spec.scenes.flatMap(sceneRefs)) if (ref.generate?.speaks) ref.assetId = ref.generate.sourceAssetId;
     for (const s of creation.spec.scenes) for (const ref of [s.media, s.background]) if (ref?.assetId) ids.add(ref.assetId);
     const rows = ids.size ? await dataDb.select({ id: schema.assets.id, kind: schema.assets.kind }).from(schema.assets).where(and(eq(schema.assets.projectId, project.id), inArray(schema.assets.id, [...ids]))) : [];
     const files = Object.fromEntries(rows.map((r) => [r.id, { path: `/api/assets/${r.id}/file`, video: r.kind === "video" }]));

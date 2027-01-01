@@ -42,6 +42,7 @@ export function backfillRecipes(spec: CreationSpec, jobs: MadeJob[]): void {
       castIds: spec.cast.filter((c) => castText.includes(`Keep ${c.name}`) || castText.includes(` and ${c.name} exactly`)).map((c) => c.id),
       referenceAssetIds: [],
       allowText: false,
+      speaks: false,
       take: 0,
     };
   }
@@ -111,7 +112,8 @@ function specSummary(spec: CreationSpec): string {
 /** Marks a scene's picture or clip to be made again from its recipe, with any changes applied. */
 function remake(ref: MediaRef, change: { visual?: string; motion?: string; newFrame?: boolean }): boolean {
   const recipe = ref.generate ?? ref.made;
-  if (!recipe) return false;
+  // A presenter is the user's own photo: it can say or do something else, not look different.
+  if (!recipe || (recipe.speaks && change.visual)) return false;
   // A new take, so asking for a change that ends in the same words still gives a new result.
   const next = { ...recipe, take: recipe.take + 1 };
   if (next.kind === "video") {

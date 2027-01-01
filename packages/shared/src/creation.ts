@@ -36,6 +36,8 @@ const generateSpec = z.object({
       referenceAssetIds: z.array(z.string()).max(3).default([]),
       /** Picture only: the model may draw lettering (designed posters); the words are checked afterwards. */
       allowText: z.boolean().default(false),
+      /** Video only: the person in sourceAssetId says the scene's dialogue, lips in sync. The prompt is how they behave. */
+      speaks: z.boolean().default(false),
       /** Goes up to ask for a different result from the same words; the same take is reused, not paid for again. */
       take: z.number().int().min(0).max(10_000).default(0),
 });
@@ -108,6 +110,19 @@ export const scene = z.object({
   dialogue: z.string().max(600).default(""),
 });
 export type Scene = z.infer<typeof scene>;
+
+export const sceneRefs = (s: Pick<Scene, "media" | "background">): MediaRef[] => [s.media, s.background].filter((ref): ref is MediaRef => ref !== null);
+
+/** The photo that speaks in this scene, made or still to be made. */
+export const speakerOf = (s: Pick<Scene, "media" | "background">): MediaRef | undefined => sceneRefs(s).find((ref) => (ref.generate ?? ref.made)?.speaks);
+
+/** New words for a photo that speaks: its clip is to be made again. Going back to earlier words finds the old clip. */
+export function sayAgain(s: Scene): void {
+  const ref = speakerOf(s);
+  if (!ref?.made || ref.generate) return;
+  ref.generate = ref.made;
+  ref.assetId = null;
+}
 
 export const CAPTION_STYLES = ["word", "line", "none"] as const;
 

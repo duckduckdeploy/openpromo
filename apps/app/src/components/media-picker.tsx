@@ -99,7 +99,7 @@ export function MediaPicker({
             onChange({
               assetId: null,
               made: null,
-              generate: { kind: "video", prompt: "Slow, gentle camera push-in with subtle natural motion. Keep the subject as it is.", model: null, sourceAssetId: selected.id, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 },
+              generate: { kind: "video", prompt: "Slow, gentle camera push-in with subtle natural motion. Keep the subject as it is.", model: null, sourceAssetId: selected.id, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, speaks: false, take: 0 },
               fit: "cover",
               focus: null,
               keepAudio: false,
@@ -194,7 +194,7 @@ export function MediaPicker({
                   size="sm"
                   disabled={!prompt.trim()}
                   onClick={() => {
-                    onChange({ assetId: null, made: null, generate: { kind: "image", prompt: prompt.trim(), model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, take: 0 }, fit: "cover", focus: null, keepAudio: false, motion: "none" });
+                    onChange({ assetId: null, made: null, generate: { kind: "image", prompt: prompt.trim(), model: null, sourceAssetId: null, keyframe: null, castIds: [], referenceAssetIds: [], allowText: false, speaks: false, take: 0 }, fit: "cover", focus: null, keepAudio: false, motion: "none" });
                     setOpen(false);
                   }}
                 >
