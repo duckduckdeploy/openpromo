@@ -5,6 +5,7 @@ import { dataDb, schema } from "../db";
 import { signedAssetUrl } from "../lib/asset-links";
 import { requireProject, requireUser } from "../lib/context";
 import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { agencyOf } from "../services/agency";
 import { approvalId, approvalUrl, standing } from "../services/approvals";
 import { type ExportPost, plannedPosts, postsById } from "../services/export";
 import { dayRange } from "./calendar";
@@ -114,6 +115,7 @@ export async function approvalRoutes(app: FastifyInstance) {
       data: {
         title: link.title,
         project: project.name,
+        agency: await agencyOf(project.userId),
         logo: project.brand?.visual.logoAssetId ? filePath(project.brand.visual.logoAssetId) : null,
         expiresAt: link.expiresAt,
         posts: posts.map((post) => {

@@ -15,6 +15,13 @@
       "when": 1798781501010,
       "tag": "0001_chief_boomerang",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798783495404,
+      "tag": "0002_hard_tigra",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import { agentSetupPrompt } from "@openpromo/shared";
 import { useId, useState } from "react";
 import { useBalance } from "@/components/balance";
 import { ConfirmDialog } from "@/components/confirm-dialog";
+import { AgencyCard } from "@/components/agency-card";
 import { Badge, Button, Card, CardHeader, ErrorNote, Field, Input, PageHeader, Spinner, Stat, Table } from "@/components/ui";
 import { api, dateTime, num, usd } from "@/lib/api";
 import { changePassword, deleteAccount, type Me } from "@/lib/auth";
@@ -564,6 +565,7 @@ export default function SettingsPage() {
         <UsageCard />
         <BudgetCard settings={me.data.settings} />
         <ProjectBudgetsCard />
+        <AgencyCard settings={me.data.settings} />
         {me.data.links && <AgentCard links={me.data.links} />}
         <ConnectedAppsCard />
         <ApiKeysCard />

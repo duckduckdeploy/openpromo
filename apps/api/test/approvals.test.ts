@@ -1,4 +1,5 @@
 import { creationSpec } from "@openpromo/shared";
+import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import { dataDb, schema } from "../src/db";
 import { saveAsset } from "../src/lib/media-store";
@@ -68,6 +69,24 @@ describe("client approval", () => {
     expect(now).toMatchObject({ status: "waiting", files: [] });
     expect((await approve(seen.version)).status).toBe(409);
     expect((await approve(now.version)).status).toBe(409);
+  });
+
+  it("shows the agency's name, website and a small logo, and keeps only the picture's pixels", async () => {
+    const { api, projectId, loaf } = await posts();
+    const path = `/api/review/${tokenOf((await api.ok("POST", `/projects/${projectId}/approvals`, { creationIds: [loaf.id] })).url)}`;
+    expect((await visitor("GET", path)).data.agency).toEqual({ name: null, website: null, logo: null });
+
+    const big = await sharp({ create: { width: 2000, height: 1000, channels: 3, background: "#123456" } }).jpeg().withExif({ IFD0: { Copyright: "secret-note" } }).toBuffer();
+    await api.ok("PUT", "/settings/agency", { name: "Studio North", website: "studionorth.com", logo: `data:image/jpeg;base64,${big.toString("base64")}` });
+    const { agency } = (await visitor("GET", path)).data;
+    expect(agency).toMatchObject({ name: "Studio North", website: "https://studionorth.com" });
+    const logo = Buffer.from(agency.logo.replace("data:image/png;base64,", ""), "base64");
+    expect(await sharp(logo).metadata()).toMatchObject({ format: "png", width: 288, height: 144 });
+    expect(logo.includes("secret-note")).toBe(false);
+
+    for (const bad of [{ logo: "data:image/svg+xml;base64,PHN2Zy8+" }, { logo: "data:image/png;base64,AAAA" }, { website: "javascript:alert(1)" }, { name: "" }]) expect((await api.put("/settings/agency", bad)).status, JSON.stringify(bad)).toBe(400);
+    await api.ok("PUT", "/settings/agency", { logo: null });
+    expect((await visitor("GET", path)).data.agency).toEqual({ name: "Studio North", website: "https://studionorth.com", logo: null });
   });
 
   it("opens only with a genuine, open link, and only for its own posts", async () => {

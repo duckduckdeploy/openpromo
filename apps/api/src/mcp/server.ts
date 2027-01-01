@@ -242,6 +242,15 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
   );
   tool(
+    "update_agency",
+    "Set the agency name and website that clients see at the top of approval pages. Leave one out to keep it; null clears it. The logo is uploaded in the dashboard's settings. Free.",
+    { name: z.string().max(80).nullable().optional(), website: z.string().max(300).nullable().optional() },
+    async (a) => {
+      const { agency } = (await rest("PUT", "/settings/agency", { name: a.name, website: a.website })) as { agency: { name: string | null; website: string | null; logo: string | null } };
+      return { name: agency.name, website: agency.website, hasLogo: Boolean(agency.logo) };
+    },
+  );
+  tool(
     "translate_creation",
     "Make a copy of a creation in another language. Pictures, clips and music are reused; rendering a video pays for a new voiceover. notes names anything that stays in the first language. About $0.02–0.05.",
     { creation_id: z.string(), language: z.enum(LANGUAGE_KEYS).describe("Two-letter code, such as es") },
