@@ -9,6 +9,7 @@ import { registerMcp } from "./mcp/server";
 import { accountRoutes } from "./routes/account";
 import { oauthPublicRoutes, oauthSessionRoutes } from "./routes/oauth";
 import { assetRoutes } from "./routes/assets";
+import { calendarRoutes } from "./routes/calendar";
 import { creationRoutes } from "./routes/creations";
 import { projectRoutes } from "./routes/projects";
 
@@ -99,6 +100,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await api.register(projectRoutes);
       await api.register(assetRoutes);
       await api.register(creationRoutes);
+      await api.register(calendarRoutes);
       await api.register(oauthSessionRoutes);
     },
     { prefix: "/api" },

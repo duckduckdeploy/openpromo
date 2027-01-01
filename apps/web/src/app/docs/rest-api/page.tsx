@@ -267,6 +267,8 @@ export default function RestApiPage() {
               About $0.01. <code>409</code> while it is rendering.
             </span>,
           ],
+          ['PATCH /api/creations/:id', <span key="pl">Plan it: <code>plannedFor</code> is a day such as <code>2027-01-31</code>, or null. Not counted as an edit.</span>],
+          ['GET /api/projects/:id/calendar', <span key="cal">Creations and open ideas planned between two days. Query: <code>from</code>, <code>to</code>.</span>],
           ['DELETE /api/creations/:id', 'Delete the creation.'],
           [
             'GET /api/creations/:id/preview',

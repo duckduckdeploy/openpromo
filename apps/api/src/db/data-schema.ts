@@ -175,12 +175,14 @@ export const creations = pgTable(
     // The last run of the checks (contrast, overflow, reading time, grounding).
     checks: jsonb("checks").$type<Array<{ id: string; level: "error" | "warning"; message: string; target?: string }>>().notNull().default([]),
     caption: text("caption").notNull().default(""),
+    // The day it is to be posted (YYYY-MM-DD). Not part of the work itself: moving it is no edit.
+    plannedFor: text("planned_for"),
     status: text("status").$type<CreationStatus>().notNull().default("draft"),
     error: text("error"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt)],
+  (t) => [index("creations_project_idx").on(t.projectId, t.type, t.createdAt), index("creations_planned_idx").on(t.projectId, t.plannedFor)],
 );
 
 // ── AI media jobs at HybridAPI (images, clips, voice, music) ─────────────────

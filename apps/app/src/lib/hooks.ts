@@ -1,7 +1,7 @@
 "use client";
 
 import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat } from "@openpromo/shared";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Me } from "./auth";
 
@@ -104,6 +104,8 @@ export type Creation = {
   revision: number;
   checks: Check[];
   caption: string;
+  /** The day it is to be posted (YYYY-MM-DD). */
+  plannedFor: string | null;
   status: CreationStatus;
   error: string | null;
   createdAt: string;
@@ -148,6 +150,20 @@ export const useCreations = (projectId: string, types?: CreationType[]) =>
     queryFn: () => api<CreationListItem[]>(`/projects/${projectId}/creations`),
     select: (rows) => (types ? rows.filter((r) => types.includes(r.type)) : rows),
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === "rendering") ? 3000 : false),
+  });
+
+/** A post on the calendar: a creation, or an idea nothing has been made from yet. */
+export type CalendarEntry = { id: string; title: string; type: CreationType; channel: string | null; plannedFor: string } & (
+  | { kind: "creation"; status: CreationStatus; format: MediaFormat; caption: string; posterAssetId: string | null }
+  | { kind: "idea" }
+);
+
+export const useCalendar = (projectId: string, from: string, to: string) =>
+  useQuery({
+    queryKey: ["calendar", projectId, from, to],
+    queryFn: () => api<CalendarEntry[]>(`/projects/${projectId}/calendar`, { query: { from, to } }),
+    placeholderData: keepPreviousData,
+    refetchInterval: (query) => (query.state.data?.some((e) => e.kind === "creation" && e.status === "rendering") ? 3000 : false),
   });
 
 /** One creation with its renders; polls while a render is queued or running. */
