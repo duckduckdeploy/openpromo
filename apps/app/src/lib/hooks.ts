@@ -79,6 +79,8 @@ export type Render = {
   id: string;
   creationId: string;
   format: MediaFormat;
+  /** Sizes that follow when this one is done. */
+  nextFormats: MediaFormat[];
   quality: "draft" | "final";
   status: "queued" | "running" | "done" | "failed";
   progress: number;

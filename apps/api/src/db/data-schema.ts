@@ -241,6 +241,9 @@ export const renders = pgTable(
       .notNull()
       .references(() => creations.id, { onDelete: "cascade" }),
     format: text("format").$type<MediaFormat>().notNull(),
+    // Sizes still to be made after this one. Each finished render starts the next, so a creation
+    // has one active render at a time and its pictures are made, and paid for, once.
+    nextFormats: text("next_formats").array().$type<MediaFormat[]>().notNull().default([]),
     quality: text("quality").$type<"draft" | "final">().notNull().default("final"),
     status: text("status").$type<RenderStatus>().notNull().default("queued"),
     progress: integer("progress").notNull().default(0),

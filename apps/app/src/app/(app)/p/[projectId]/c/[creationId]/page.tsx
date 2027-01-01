@@ -108,7 +108,11 @@ function ChecksBar({ checks }: { checks: Creation["checks"] }) {
 }
 
 function RenderResult({ render }: { render: Render }) {
-  if (render.status === "queued" || render.status === "running") return <ProgressBar value={render.progress} label={render.status === "queued" ? "Waiting to start…" : `Rendering… ${render.progress}%`} />;
+  if (render.status === "queued" || render.status === "running") {
+    const more = render.nextFormats.length;
+    const label = `${MEDIA_FORMATS[render.format].label}: ${render.status === "queued" ? "waiting to start…" : `rendering… ${render.progress}%`}${more ? ` Then ${more} more ${more === 1 ? "size" : "sizes"}.` : ""}`;
+    return <ProgressBar value={render.progress} label={label} />;
+  }
   if (render.status === "failed") return <ErrorNote error={new Error(render.error ?? "The render failed")} />;
   const [first] = render.outputAssetIds;
   return (
@@ -162,7 +166,7 @@ export default function CreationEditor() {
   const [meta, setMeta] = useState<{ title: string; caption: string }>({ title: "", caption: "" });
   const [selected, setSelected] = useState(0);
   const [version, setVersion] = useState(0);
-  const [renderFormat, setRenderFormat] = useState<MediaFormat | null>(null);
+  const [renderFormat, setRenderFormat] = useState<MediaFormat | "all" | null>(null);
   const [renderQuality, setRenderQuality] = useState<MediaQuality | null>(null);
   const [chatting, setChatting] = useState(false);
   /** The server copy the editor holds, by revision. */
@@ -230,7 +234,7 @@ export default function CreationEditor() {
   useEffect(() => () => void flush().catch(() => {}), [flush]);
 
   const render = useMutation({
-    mutationFn: async (body: { format: MediaFormat; mediaQuality: MediaQuality }) => {
+    mutationFn: async (body: { formats: MediaFormat[]; mediaQuality: MediaQuality }) => {
       await flush();
       return api<Render>(`/creations/${creationId}/renders`, { method: "POST", body });
     },
@@ -279,7 +283,10 @@ export default function CreationEditor() {
   const toRender = inQuality(spec, mediaQuality);
   const renderUsd = estimateSpecUsd(toRender);
   const usesAi = isVideo || spec.cast.length > 0 || spec.scenes.some((s) => [s.media, s.background].some((ref) => ref?.generate || ref?.made));
-  const startRender = () => render.mutate({ format: renderFormat ?? c.format, mediaQuality });
+  // The creation's own size goes first: AI pictures are made for it, and the other sizes crop them.
+  const previewFormat = renderFormat && renderFormat !== "all" ? renderFormat : c.format;
+  const allFormats: MediaFormat[] = [c.format, ...(type.formats as readonly MediaFormat[]).filter((f) => f !== c.format)];
+  const startRender = () => render.mutate({ formats: renderFormat === "all" ? allFormats : [previewFormat], mediaQuality });
   const qualitySelect = (
     <Select value={mediaQuality} onChange={(e) => setRenderQuality(e.target.value as MediaQuality)} className="w-auto" aria-label="Quality of AI pictures and clips" title={MEDIA_QUALITY[mediaQuality].description}>
       {MEDIA_QUALITY_KEYS.map((q) => (
@@ -313,12 +320,13 @@ export default function CreationEditor() {
           {save.isPending && <span className="text-xs text-faint">Saving…</span>}
         </div>
         <div className="flex items-center gap-2">
-          <Select value={renderFormat ?? c.format} onChange={(e) => setRenderFormat(e.target.value as MediaFormat)} className="w-auto" aria-label="Size to render">
+          <Select value={renderFormat ?? c.format} onChange={(e) => setRenderFormat(e.target.value as MediaFormat | "all")} className="w-auto" aria-label="Size to render">
             {(type.formats as readonly MediaFormat[]).map((f) => (
               <option key={f} value={f}>
                 {MEDIA_FORMATS[f].label} ({MEDIA_FORMATS[f].ratio})
               </option>
             ))}
+            {allFormats.length > 1 && <option value="all">Every size ({allFormats.length})</option>}
           </Select>
           {usesAi && qualitySelect}
           <Button variant="primary" loading={render.isPending} disabled={busy || chatting || errors.length > 0} onClick={startRender}>
@@ -425,8 +433,8 @@ export default function CreationEditor() {
 
         {/* Preview and results */}
         <div className={cx("min-w-0 space-y-4", !multiScene && "xl:col-span-2")}>
-          <div className={cx("mx-auto", MEDIA_FORMATS[renderFormat ?? c.format].height > MEDIA_FORMATS[renderFormat ?? c.format].width ? "max-w-sm" : "max-w-2xl")}>
-            <ScenePreview creationId={creationId} scene={index} format={renderFormat ?? c.format} version={version} />
+          <div className={cx("mx-auto", MEDIA_FORMATS[previewFormat].height > MEDIA_FORMATS[previewFormat].width ? "max-w-sm" : "max-w-2xl")}>
+            <ScenePreview creationId={creationId} scene={index} format={previewFormat} version={version} />
             <p className="mt-2 text-center text-xs text-faint">
               Live preview of {multiScene ? `scene ${index + 1}` : "the image"}. {isVideo ? "Motion, voice and captions appear in the render." : ""}
             </p>
@@ -472,7 +480,7 @@ export default function CreationEditor() {
             <CardHeader title="Renders" description={isVideo ? "Each render makes any missing pictures, voice and music first; those are reused next time." : undefined} />
             <ul className="divide-y divide-line">
               {c.renders.length === 0 && <li className="px-4 py-3 text-[13px] text-muted">Not rendered yet.</li>}
-              {c.renders.slice(0, 6).map((r) => (
+              {c.renders.slice(0, 10).map((r) => (
                 <li key={r.id} className="px-4 py-3">
                   <RenderResult render={r} />
                 </li>

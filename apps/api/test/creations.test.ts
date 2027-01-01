@@ -75,6 +75,44 @@ describe("ideas and creations", () => {
     expect(html.headers["content-security-policy"]).toContain("default-src 'none'");
   });
 
+  it("renders several sizes one after the other and pays for the pictures once", { timeout: 120_000 }, async () => {
+    const { api, project } = await brandedProject();
+    const image = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", brief: "Bread", allowGenerated: false });
+    const spec = structuredClone(image.spec);
+    spec.scenes[0].background = { assetId: null, generate: { kind: "image", prompt: `${image.id} a warm oven`, model: null } };
+    await api.ok("PUT", `/creations/${image.id}`, { spec });
+    for (const body of [{ formats: [] }, { formats: ["tv"] }, { format: "square", formats: ["story"] }]) expect((await api.post(`/creations/${image.id}/renders`, body)).status).toBe(400);
+
+    const from = harness.fake.requests.length;
+    const first = await api.ok("POST", `/creations/${image.id}/renders`, { formats: ["square", "story", "square", "link"] });
+    expect(first).toMatchObject({ format: "square", nextFormats: ["story", "link"] });
+    await runQueued("render.run");
+    // Between two sizes the creation is still rendering, so it cannot be edited or rendered.
+    const between = await api.ok("GET", `/creations/${image.id}`);
+    expect(between).toMatchObject({ status: "rendering", renders: [{ format: "story", status: "queued" }, { format: "square", status: "done" }] });
+    expect((await api.post(`/creations/${image.id}/renders`, {})).status).toBe(409);
+    await runQueued("render.run");
+    await runQueued("render.run");
+
+    const after = await api.ok("GET", `/creations/${image.id}`);
+    expect(after.status).toBe("done");
+    expect(after.renders.map((r: any) => [r.format, r.status])).toEqual([["link", "done"], ["story", "done"], ["square", "done"]]);
+    const sizes = await Promise.all(after.renders.map(async (r: any) => (await dataDb.select().from(schema.assets).where(eq(schema.assets.id, r.outputAssetIds[0])))[0]!));
+    expect(sizes.map((a) => [a.width, a.height])).toEqual([[1200, 628], [1080, 1920], [1080, 1080]]);
+    expect(harness.fake.requests.slice(from).filter((r) => r.path === "/v1/media/queue")).toHaveLength(1);
+  });
+
+  it("stops at a size that fails and says which were not made", { timeout: 60_000 }, async () => {
+    const { api, project } = await brandedProject();
+    const image = await api.ok("POST", `/projects/${project.id}/creations`, { type: "image", brief: "Bread", allowGenerated: false });
+    await api.ok("POST", `/creations/${image.id}/renders`, { formats: ["square", "story"] });
+    await dataDb.update(schema.creations).set({ spec: { scenes: "broken" } as never }).where(eq(schema.creations.id, image.id));
+    await expect(runQueued("render.run")).rejects.toThrow();
+    const rows = await dataDb.select().from(schema.renders).where(eq(schema.renders.creationId, image.id));
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ status: "failed", error: expect.stringContaining("Not made because of this: Story / reel.") });
+  });
+
   it("gives a creation the day its idea was planned for", async () => {
     const { api, project } = await brandedProject();
     const [idea] = await api.ok("POST", `/projects/${project.id}/ideas`, { count: 1 });
