@@ -83,7 +83,7 @@ export function estimateCost<E extends HybridEndpoint>(endpoint: E, params?: End
     case 'media': {
       if (endpoint !== '/v1/media/queue') return range(0, 0);
       const p = asDict(params);
-      const estimate = estimateMediaUsd(String(p.model ?? ''), String(p.prompt ?? ''), asDict(p.options) as { duration?: string });
+      const estimate = estimateMediaUsd(String(p.model ?? ''), String(p.prompt ?? ''), asDict(p.options) as { duration?: string; resolution?: string; generateAudio?: boolean });
       return range(estimate, estimate);
     }
   }

@@ -7,8 +7,13 @@ import {
   CREATION_TYPES,
   creationSpec,
   type CreationSpec,
+  estimateSpecUsd,
+  inQuality,
   MEDIA_FORMATS,
+  MEDIA_QUALITY,
+  MEDIA_QUALITY_KEYS,
   type MediaFormat,
+  type MediaQuality,
   type Scene,
   SCENE_LAYOUTS,
 } from "@openpromo/shared";
@@ -158,6 +163,7 @@ export default function CreationEditor() {
   const [selected, setSelected] = useState(0);
   const [version, setVersion] = useState(0);
   const [renderFormat, setRenderFormat] = useState<MediaFormat | null>(null);
+  const [renderQuality, setRenderQuality] = useState<MediaQuality | null>(null);
   const [chatting, setChatting] = useState(false);
   /** The server copy the editor holds, by revision. */
   const loaded = useRef<{ id: string; revision: number } | null>(null);
@@ -224,9 +230,9 @@ export default function CreationEditor() {
   useEffect(() => () => void flush().catch(() => {}), [flush]);
 
   const render = useMutation({
-    mutationFn: async (format: MediaFormat) => {
+    mutationFn: async (body: { format: MediaFormat; mediaQuality: MediaQuality }) => {
       await flush();
-      return api<Render>(`/creations/${creationId}/renders`, { method: "POST", body: { format } });
+      return api<Render>(`/creations/${creationId}/renders`, { method: "POST", body });
     },
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["creation", creationId] }),
   });
@@ -268,6 +274,21 @@ export default function CreationEditor() {
   const updateScene = (fn: (s: Scene) => void) => update((d) => fn(d.scenes[index]!));
   const setText = (key: keyof Scene["text"], value: string) => updateScene((s) => void ((s.text as Record<string, unknown>)[key] = value));
   const multiScene = c.type !== "image";
+  const mediaQuality = renderQuality ?? spec.mediaQuality;
+  // Another quality makes the AI pieces again, so the price is for all of them.
+  const toRender = inQuality(spec, mediaQuality);
+  const renderUsd = estimateSpecUsd(toRender);
+  const usesAi = isVideo || spec.cast.length > 0 || spec.scenes.some((s) => [s.media, s.background].some((ref) => ref?.generate || ref?.made));
+  const startRender = () => render.mutate({ format: renderFormat ?? c.format, mediaQuality });
+  const qualitySelect = (
+    <Select value={mediaQuality} onChange={(e) => setRenderQuality(e.target.value as MediaQuality)} className="w-auto" aria-label="Quality of AI pictures and clips" title={MEDIA_QUALITY[mediaQuality].description}>
+      {MEDIA_QUALITY_KEYS.map((q) => (
+        <option key={q} value={q}>
+          {MEDIA_QUALITY[q].label} (about ${estimateSpecUsd(inQuality(spec, q)).toFixed(2)})
+        </option>
+      ))}
+    </Select>
+  );
 
   return (
     <>
@@ -299,7 +320,8 @@ export default function CreationEditor() {
               </option>
             ))}
           </Select>
-          <Button variant="primary" loading={render.isPending} disabled={busy || chatting || errors.length > 0} onClick={() => render.mutate(renderFormat ?? c.format)}>
+          {usesAi && qualitySelect}
+          <Button variant="primary" loading={render.isPending} disabled={busy || chatting || errors.length > 0} onClick={startRender}>
             <Play className="size-4" aria-hidden /> {isVideo ? "Render video" : c.type === "carousel" ? "Render slides" : "Render image"}
           </Button>
           <Button variant="danger" onClick={() => confirm("Delete this creation?") && remove.mutate()} aria-label="Delete">
@@ -326,6 +348,11 @@ export default function CreationEditor() {
         </Button>
       )}
       {locked && <p className="mb-4 text-[13px] text-muted">{chatting ? "Editing is paused while your chat change is made." : "Editing is paused while this renders."}</p>}
+      {usesAi && mediaQuality !== spec.mediaQuality && c.renders.length > 0 && (
+        <p className="mb-4 text-[13px] text-muted">
+          {MEDIA_QUALITY[mediaQuality].label}: {MEDIA_QUALITY[mediaQuality].description} Rendering makes every AI picture, clip and voice line again, for up to ${renderUsd.toFixed(2)}. Ones you already have in this quality are reused.
+        </p>
+      )}
       <ChecksBar checks={c.checks} />
 
       {/* Template scripts are read and approved first; nothing is paid for until then. */}
@@ -333,7 +360,7 @@ export default function CreationEditor() {
         <Card className="mb-6">
           <CardHeader title="Your script" description="Read it through. Change anything below or by chat, then approve to start making it." />
           <div className="px-4 pb-4">
-            <Storyboard spec={spec} approving={render.isPending} disabled={busy || chatting || errors.length > 0} onApprove={() => render.mutate(renderFormat ?? c.format)} />
+            <Storyboard spec={toRender} quality={qualitySelect} approving={render.isPending} disabled={busy || chatting || errors.length > 0} onApprove={startRender} />
           </div>
         </Card>
       )}

@@ -107,7 +107,7 @@ export function MediaPicker({
             })
           }
         >
-          <Clapperboard className="size-4" aria-hidden /> Animate it (AI clip, about $0.66)
+          <Clapperboard className="size-4" aria-hidden /> Animate it (AI clip, about $0.36)
         </Button>
       )}
       {value?.assetId && value.made && !libraryOnly && (
@@ -118,7 +118,7 @@ export function MediaPicker({
           title="Made at the next render. The one you have now stays in the library."
           onClick={() => onChange({ ...value, assetId: null, generate: { ...value.made!, take: value.made!.take + 1 } })}
         >
-          <RefreshCw className="size-4" aria-hidden /> {value.made.kind === "video" ? "Try another clip (about $0.66)" : "Try another picture (about $0.05)"}
+          <RefreshCw className="size-4" aria-hidden /> {value.made.kind === "video" ? "Try another clip" : "Try another picture"}
         </Button>
       )}
       {value?.assetId && !libraryOnly && (

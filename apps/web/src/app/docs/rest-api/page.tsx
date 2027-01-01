@@ -277,7 +277,8 @@ export default function RestApiPage() {
           [
             'POST /api/creations/:id/renders',
             <span key="rd">
-              Start a render. Body: {code('{ "format"?, "quality"?: "draft" | "final" }')}. Answers <code>202</code>. Refused
+              Start a render. Body: {code('{ "format"?, "quality"?: "draft" | "final", "mediaQuality"?: "draft" | "standard" | "best" }')}.{' '}
+              <code>quality</code> is the size of the file; <code>mediaQuality</code> picks the AI models, and is kept for the next render. Answers <code>202</code>. Refused
               while checks have errors or another render is running. Spends only on AI pieces that are not cached yet.
             </span>,
           ],

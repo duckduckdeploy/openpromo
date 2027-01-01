@@ -212,9 +212,9 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   );
   tool(
     "render_creation",
-    "Render a creation to files. Images and carousels cost nothing unless scenes ask for AI pictures ($0.04–0.20 each). Videos: voiceover about $0.01 a scene, music $0.08, AI pictures as above, AI clips about $0.11 a second. Generated pieces are kept, so rendering again costs nothing more. Runs in the background: poll get_render.",
-    { creation_id: z.string().uuid(), format: z.enum(FORMATS).optional().describe("Render another size of the same creation"), quality: z.enum(["draft", "final"]).optional() },
-    (a) => rest("POST", `/creations/${a.creation_id}/renders`, { format: a.format, quality: a.quality }),
+    "Render a creation to files. Images and carousels cost nothing unless scenes ask for AI pictures ($0.04–0.20 each). Videos: voiceover about $0.01 a scene, music $0.08, AI pictures as above, AI clips about $0.06 a second, $0.11 when the person speaks, up to $0.50 in best. Generated pieces are kept, so rendering again costs nothing more. To check a video cheaply, render it with media_quality draft first (stills with camera moves instead of clips, a few cents a scene), then again with standard. Runs in the background: poll get_render.",
+    { creation_id: z.string().uuid(), format: z.enum(FORMATS).optional().describe("Render another size of the same creation"), quality: z.enum(["draft", "final"]).optional().describe("How carefully the file is encoded"), media_quality: z.enum(["draft", "standard", "best"]).optional().describe("The AI pictures, clips and voice. Changing it makes all of them again, at that level's price; left out, it stays as it was (standard at first)") },
+    (a) => rest("POST", `/creations/${a.creation_id}/renders`, { format: a.format, quality: a.quality, mediaQuality: a.media_quality }),
   );
   tool(
     "get_render",

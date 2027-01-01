@@ -1,4 +1,4 @@
-import type { CreationSpec } from "../creation";
+import { DEFAULT_MEDIA_MODELS, estimateMediaUsd } from "@openpromo/hybridapi/media-models";
 import type { CreationType } from "../formats";
 import { IMAGE_TEMPLATES } from "./images";
 import { REEL_TEMPLATES } from "./reels";
@@ -53,22 +53,13 @@ export function templatesFor(type: CreationType, group?: TemplateGroup): PromoTe
 }
 export * from "./previews";
 
-/** Typical USD per output for a model, from the side-by-side test (video per second, others per item). */
-const TYPICAL_USD: Record<string, number> = {
-  "openai/gpt-image-2": 0.05,
-  "google/veo-3-lite": 0.11,
-  "x-ai/grok-imagine-video-1.5": 0.3,
-  "elevenlabs/eleven-v4": 0.05,
-  "google/lyria-3-clip": 0.08,
-};
-
 /**
  * A rough price for one output of a template, for the gallery. Writing adds a few cents; renders
  * of the same spec reuse what was already made.
  */
 export function estimateTemplateUsd(t: PromoTemplate): number {
   const recipe = RECIPES[t.recipe];
-  const image = TYPICAL_USD[t.models?.image ?? recipe.image ?? ""] ?? 0.05;
+  const image = estimateMediaUsd(t.models?.image ?? recipe.image ?? DEFAULT_MEDIA_MODELS.image, "");
   const cast = t.cast === "mascot" || t.cast === "characters" || t.cast === "presenter" || t.cast === "customer" ? 1 : 0;
   const scenes = t.type === "image" ? 1 : t.type === "carousel" ? 6 : Math.max(3, Math.round(((t.duration?.[0] ?? 20) + (t.duration?.[1] ?? 30)) / 2 / 5));
   const writing = 0.04;
@@ -82,7 +73,9 @@ export function estimateTemplateUsd(t: PromoTemplate): number {
     case "cast-story":
     case "on-camera":
     case "broll": {
-      const perSecond = TYPICAL_USD[t.models?.video ?? recipe.video ?? ""] ?? 0.11;
+      // On-camera speech is the clip's own sound; other clips are made without any.
+      const generateAudio = t.recipe === "on-camera" || (t.narration === "none" && !t.music);
+      const perSecond = estimateMediaUsd(t.models?.video ?? recipe.video ?? DEFAULT_MEDIA_MODELS.video, "", { duration: "1", resolution: "720p", generateAudio });
       // Clips come in 4, 6 or 8 second lengths, so a little more is made than is shown.
       return round(writing + seconds * 1.25 * perSecond + (scenes + cast) * image + sound);
     }
@@ -94,29 +87,3 @@ export function estimateTemplateUsd(t: PromoTemplate): number {
 }
 
 const round = (usd: number) => (usd < 1 ? Math.ceil(usd * 20) / 20 : Math.ceil(usd * 2) / 2);
-
-/**
- * What rendering a spec will cost, roughly: pictures, first frames and clips still to make, cast
- * sheets, voice lines and music. Things already made are reused and cost nothing.
- */
-export function estimateSpecUsd(spec: CreationSpec): number {
-  const template = spec.templateId ? getTemplate(spec.templateId) : undefined;
-  const image = TYPICAL_USD[template?.models?.image ?? "openai/gpt-image-2"] ?? 0.05;
-  let usd = spec.cast.filter((c) => !c.sheetAssetId).length * image;
-  for (const scene of spec.scenes) {
-    for (const ref of [scene.media, scene.background]) {
-      const g = ref?.generate;
-      if (!g) continue;
-      if (g.kind === "image") {
-        usd += image;
-        continue;
-      }
-      const model = g.model ?? template?.models?.video ?? "google/veo-3-lite";
-      const seconds = Math.max(4, Math.ceil(scene.durationMs / 2000) * 2);
-      usd += (g.keyframe && !g.sourceAssetId ? image : 0) + seconds * (TYPICAL_USD[model] ?? 0.11);
-    }
-    if (spec.audio.voice.enabled && scene.narration.trim()) usd += Math.max(0.01, (scene.narration.length / 1000) * 0.17);
-  }
-  if (spec.audio.music.prompt.trim() && !spec.audio.music.assetId) usd += 0.08;
-  return Math.round(usd * 100) / 100;
-}

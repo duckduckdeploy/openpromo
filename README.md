@@ -47,6 +47,7 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - ✅ **No made-up claims.** Before anything renders, checks flag figures that are not on your site, hype words, text that is too long to read in time, a missing hook or a missing call to action.
 - 🎞️ **43 templates to start from.** UGC reviews with people talking to camera, 3D mascot skits, comic stories, claymation, cinematic product films, kinetic type, screen demos and more. Each one is filled in from your website, with an [example for every template](https://openpromo.gg/templates).
 - 🏆 **Models picked by testing.** 18 image, 17 video and 16 voice models were tried on the same prompts. The defaults are the best for the price: GPT Image 2, Veo 3.1 Lite, Grok Imagine Video, ElevenLabs v4 and Lyria 3.
+- 🎚️ **Draft, Standard or Best.** Check a video for cents with moving stills in place of AI clips, then make the real thing. The price is shown for each before you start.
 - 🔤 **Real text, never garbled.** Titles and captions are real text in your brand's fonts. Characters stay the same from scene to scene: each is drawn once as a reference sheet.
 - 💬 **Change it by chat.** "Make it blue", "the owl wears a red scarf", "shorter voiceover": only what the change touches is made again.
 - 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed. They build on [third-party parts](THIRD_PARTY_NOTICES.md) with their own licences.

@@ -49,8 +49,18 @@ describe('estimateCost', () => {
     expect(veo('6')).toBe(0.66);
     expect(veo()).toBe(0.44); // first allowed duration, 4 s
     expect(estimateCost('/v1/media/queue', { model: 'google/veo-3-fast', prompt: 'p', options: { duration: '6' } }).max).toBe(1.26);
-    expect(estimateCost('/v1/media/queue', { model: 'kwaivgi/kling-v3.0-std', prompt: 'p', options: { duration: '5' } }).max).toBe(0.9);
-    expect(estimateCost('/v1/media/queue', { model: 'kwaivgi/kling-v3.0-std', prompt: 'p' }).max).toBe(0.54); // 3 s
+    expect(estimateCost('/v1/media/queue', { model: 'kwaivgi/kling-v3.0-std', prompt: 'p', options: { duration: '5' } }).max).toBe(1.07);
+    expect(estimateCost('/v1/media/queue', { model: 'kwaivgi/kling-v3.0-std', prompt: 'p' }).max).toBe(0.642); // 3 s
+  });
+
+  it('prices a clip by its resolution, and less without sound where the model charges for it', () => {
+    const clip = (model: string, options: Record<string, unknown>) => estimateCost('/v1/media/queue', { model, prompt: 'p', options: { duration: '10', ...options } }).max;
+    expect(clip('google/veo-3-lite', { resolution: '720p', generateAudio: true })).toBe(1.1);
+    expect(clip('google/veo-3-lite', { resolution: '720p', generateAudio: false })).toBe(0.6);
+    expect(clip('google/veo-3-lite', { resolution: '1080p' })).toBe(1.7);
+    expect(clip('x-ai/grok-imagine-video-1.5', { resolution: '1080p' })).toBe(5);
+    // No cheaper silent price is listed, so none is assumed.
+    expect(clip('alibaba/happy-wan', { resolution: '720p', generateAudio: false })).toBe(2);
   });
 
   it('estimates speech per 1,000 characters with a $0.01 minimum', () => {
