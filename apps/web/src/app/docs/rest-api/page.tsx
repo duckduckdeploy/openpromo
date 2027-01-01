@@ -282,6 +282,7 @@ export default function RestApiPage() {
           ['POST /api/projects/:id/reviews/find', <span key="rf">Find the business on Google Maps ($0.07). Body: {code('{ "query"? }')}.</span>],
           ['POST /api/projects/:id/reviews/refresh', <span key="rr">Read its best reviews (about $0.02). Body: {code('{ "placeId"? }')}, needed the first time. Reviews of 4 and 5 stars with some words are kept, with first name and initial.</span>],
           ['POST /api/projects/:id/reviews/post', <span key="rp">Make a post that quotes them word for word, for free. Body: {code('{ "type": "image" | "carousel" | "reel", "reviews": [{ "id", "quote"? }] }')}.</span>],
+          ['GET /api/projects/:id/posting', <span key="ps">Whether finished posts are handed to a <Link href="/docs/posting">posting tool</Link>, and the latest deliveries. The address is set in the dashboard.</span>],
           ['GET /api/projects/:id/dates', <span key="ld">Holidays and trade days between <code>from</code> and <code>to</code> for the project’s country, and its weekly offer. Free.</span>],
           ['GET /api/projects/:id/plan', <span key="pg">How far the newest run of “Make a month” is. With <code>from</code>, <code>to</code> and <code>perWeek</code>: the free posting days and the price.</span>],
           [

@@ -6,7 +6,7 @@
  * hold their paths.
  */
 import { relations, sql } from "drizzle-orm";
-import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
+import { boolean, doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
 import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat, Country, WeeklyOffer } from "@openpromo/shared";
 import { createdAt, updatedAt } from "./columns";
@@ -93,6 +93,47 @@ export const projectInvites = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("project_invites_project_idx").on(t.projectId)],
+);
+
+/** Where a project's finished posts are handed over for posting (services/posting.ts). One for each project. */
+export const webhooks = pgTable("webhooks", {
+  projectId: uuid("project_id")
+    .primaryKey()
+    .references(() => projects.id, { onDelete: "cascade" }),
+  url: text("url").notNull(),
+  // Signs every message. Encrypted (lib/crypto.ts): it is shown to the owner again.
+  secret: text("secret").notNull(),
+  // "HH:MM" in the time zone: from when a day's posts are sent.
+  time: text("time").notNull(),
+  timezone: text("timezone").notNull(),
+  // Also hold back posts no client was asked about.
+  onlyApproved: boolean("only_approved").notNull().default(false),
+  // Nothing planned before this day is sent.
+  startsOn: text("starts_on").notNull(),
+  createdAt: createdAt(),
+});
+
+export type DeliveryStatus = "pending" | "sent" | "failed";
+
+export const deliveries = pgTable(
+  "deliveries",
+  {
+    // Also the message's id, so a receiver can drop a repeat.
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    creationId: uuid("creation_id")
+      .notNull()
+      .references(() => creations.id, { onDelete: "cascade" }),
+    status: text("status").$type<DeliveryStatus>().notNull().default("pending"),
+    attempts: integer("attempts").notNull().default(0),
+    nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }).notNull().defaultNow(),
+    error: text("error"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("deliveries_creation_idx").on(t.creationId), index("deliveries_project_idx").on(t.projectId, t.createdAt), index("deliveries_waiting_idx").on(t.status, t.nextAttemptAt)],
 );
 
 /** Pages read during the ingest: the text that selling points and on-screen claims are checked against. */

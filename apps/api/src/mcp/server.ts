@@ -348,6 +348,13 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     },
   );
   tool(
+    "list_deliveries",
+    "Whether a project hands its finished posts to a posting tool (active), and what was sent lately: pending, sent (the tool accepted it) or failed with the reason. The address is set, and posts are sent by hand, in the dashboard. Free.",
+    { project_id: projectId },
+    async (a) => pick((await rest("GET", `/projects/${await resolveProject(a.project_id)}/posting`)) as Json, ["active", "deliveries"]),
+    true,
+  );
+  tool(
     "export_posts",
     "The finished posts planned between two days as one zip: files and captions in a folder per post, named by date, and posts.csv for scheduling tools. Also lists posts left out because they are not rendered or were changed after rendering. The link opens without signing in and works for 24 hours. Free.",
     { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD") },

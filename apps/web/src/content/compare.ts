@@ -234,7 +234,7 @@ export const comparisons: Comparison[] = [
     headline: 'Posts, carousels and reels from your website, without a plan.',
     intro: [
       'Predis.ai generates social media posts, carousels and short videos with captions and hashtags, and can schedule them to social networks. It is closed source, runs in the cloud and is sold as subscription plans.',
-      'OpenPromo covers the making part: ideas, captions, posts, carousels, banners, reels and videos, built from a brand profile of your website. It does not publish or schedule.',
+      'OpenPromo covers the making part: ideas, captions, posts, carousels, banners, reels and videos, built from a brand profile of your website. It does not publish to social networks itself: it can hand each finished post, on its day, to a tool that does.',
     ],
     rows: [
       { label: 'Main focus', openpromo: 'Brand posts, carousels, reels and videos', them: 'Posts, carousels and videos, with scheduling' },

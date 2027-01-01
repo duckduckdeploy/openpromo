@@ -2,7 +2,7 @@
 
 import { CREATION_TYPES, offerRuns } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { CalendarHeart, ChevronLeft, ChevronRight, Clapperboard, Download, Lightbulb, Sparkles, UserCheck, Wand2, X } from "lucide-react";
+import { CalendarHeart, ChevronLeft, ChevronRight, Clapperboard, Download, Lightbulb, Send, Sparkles, UserCheck, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useState } from "react";
@@ -10,9 +10,10 @@ import { ApprovalBadge, ApprovalCreated, ApprovalLinks, useAskApproval } from "@
 import { CreationStatusBadge } from "@/components/media";
 import { LocalDates } from "@/components/local-dates";
 import { MakeMonth, PlanProgress, RenderMonth } from "@/components/make-month";
+import { PostingPanel } from "@/components/posting";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas, useLocalDates } from "@/lib/hooks";
+import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas, useLocalDates, useProject } from "@/lib/hooks";
 import { addMonths, firstWeekday, lastDay, monthGrid, today } from "@/lib/month";
 
 /** What is dragged or selected: an entry on the calendar, or one that has no day yet. */
@@ -109,6 +110,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
   const days = monthGrid(month, weekday);
   const calendar = useCalendar(projectId, days[0]!, days.at(-1)!);
   const dates = useLocalDates(projectId, days[0]!, days.at(-1)!);
+  const project = useProject(projectId);
   const ideas = useIdeas(projectId);
   const creations = useCreations(projectId);
 
@@ -120,7 +122,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
     },
   });
   const ask = useAskApproval(projectId);
-  const [panel, setPanel] = useState<"make" | "render" | "dates" | null>(null);
+  const [panel, setPanel] = useState<"make" | "render" | "dates" | "posting" | null>(null);
   // The days of the month that are still to come.
   const from = start.startsWith(month) ? start : `${month}-01`;
   const past = lastDay(month) < start;
@@ -211,10 +213,14 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
         <Button size="sm" loading={exporting.isPending} onClick={() => exporting.mutate(month)}>
           <Download className="size-4" aria-hidden /> Export month
         </Button>
+        <Button size="sm" aria-expanded={panel === "posting"} onClick={() => setPanel(panel === "posting" ? null : "posting")}>
+          <Send className="size-4" aria-hidden /> Posting
+        </Button>
       </div>
       <PlanProgress projectId={projectId} />
       {panel === "make" && !past && <MakeMonth key={month} projectId={projectId} from={from} to={lastDay(month)} onClose={() => setPanel(null)} />}
       {panel === "dates" && dates.data && <LocalDates projectId={projectId} dates={{ ...dates.data, occasions: dates.data.occasions.filter((o) => o.date.startsWith(month)) }} today={start} onClose={() => setPanel(null)} />}
+      {panel === "posting" && <PostingPanel projectId={projectId} owner={project.data?.role === "owner"} onClose={() => setPanel(null)} />}
       {panel === "render" && <RenderMonth key={month} projectId={projectId} from={`${month}-01`} to={lastDay(month)} onClose={() => setPanel(null)} />}
       {ask.data && <ApprovalCreated created={ask.data} />}
       {exported && (
@@ -287,7 +293,7 @@ export default function CalendarPage() {
   useEffect(() => setLocal({ start: today(), weekday: firstWeekday() }), []);
   return (
     <>
-      <PageHeader title="Calendar" description="Plan what to post and when. OpenPromo does not post for you: download each post on its day." />
+      <PageHeader title="Calendar" description="Plan what to post and when. Download each post on its day, or have Posting send it to a tool that posts for you." />
       {local ? <Calendar projectId={projectId} {...local} /> : <Spinner />}
     </>
   );

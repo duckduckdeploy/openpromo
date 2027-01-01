@@ -209,6 +209,7 @@ export default function SelfHostingPage() {
           ['INGEST_MAX_PAGES', 'Pages read when building a brand profile, 8 by default.'],
           ['API_BIND, APP_BIND, WEB_BIND', 'Which address each service listens on. 127.0.0.1 by default, so only this machine can reach them.'],
           ['OPENPROMO_HOME', 'With HTTPS: what your main domain opens. "dashboard" by default, or "site" for OpenPromo\'s public site.'],
+          ['WEBHOOK_ALLOW_PRIVATE_NETWORK', 'Set to true when the tool that posts for you, such as n8n, runs on the same server or network. false by default, because anyone with an account could then reach that network.'],
           ['ALLOW_SIGNUP', 'Set to false to stop new accounts being made. Turn it on again while someone you invited creates theirs. true by default.'],
           ['SMTP_URL', 'Your mail server, for password reset emails: smtps://user:password@smtp.example.com:465. Unset: no email is sent.'],
           ['EMAIL_FROM', 'The sender of those emails, on a domain your mail server may send for.'],
