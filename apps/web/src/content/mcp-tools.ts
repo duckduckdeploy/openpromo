@@ -88,6 +88,8 @@ export const MCP_TOOLS: McpTool[] = [
   { name: 'plan_post', group: 'Calendar', does: 'Put an idea or a creation on a day, move it, or take it off the calendar.', cost: 'Free' },
   { name: 'request_approval', group: 'Calendar', does: 'Make a private page where a client approves posts or asks for changes, without an account.', cost: 'Free' },
   { name: 'get_approvals', group: 'Calendar', does: 'The client’s answers: waiting, approved, or changes with a comment.', cost: 'Free' },
+  { name: 'list_local_dates', group: 'Calendar', does: 'Holidays and trade days for the project’s country, and its weekly offer.', cost: 'Free' },
+  { name: 'update_local_offers', group: 'Calendar', does: 'Set the country, and an offer that repeats every week.', cost: 'Free' },
   { name: 'make_month', group: 'Calendar', does: 'Write an idea and a draft for every free posting day. Gives the price first, and never goes over the price approved.', cost: 'About $0.06 – $0.10 a post' },
   { name: 'render_month', group: 'Calendar', does: 'Render every planned creation that has no current render. Gives the price first.', cost: 'As render_creation, for each' },
   { name: 'export_posts', group: 'Calendar', does: 'The finished posts of some days as one zip, with captions and a CSV for scheduling tools.', cost: 'Free' },

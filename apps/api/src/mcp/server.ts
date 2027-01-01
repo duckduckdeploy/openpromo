@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
-import { LANGUAGE_KEYS } from "@openpromo/shared";
+import { LANGUAGE_KEYS, COUNTRIES } from "@openpromo/shared";
 import { z } from "zod";
 import { signedAssetUrl } from "../lib/asset-links";
 import { resolveUser } from "../lib/context";
@@ -151,9 +151,12 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
       channel: z.enum(["instagram", "tiktok", "youtube", "linkedin", "facebook", "x"]).optional(),
       type: z.enum(TYPES).optional(),
       notes: z.string().max(2000).optional().describe("Anything to steer the ideas: a campaign, a season, a product"),
+      planned_for: z.string().optional().describe("Put them on this day of the calendar, YYYY-MM-DD"),
+      occasion: z.string().max(40).optional().describe("A key from list_local_dates, such as mothers-day"),
     },
     async (a) => {
-      const { project_id, ...body } = a;
+      const { project_id, planned_for: plannedFor, ...rest_ } = a;
+      const body = { ...rest_, plannedFor };
       return rows(await rest("POST", `/projects/${await resolveProject(project_id)}/ideas`, body)).map((i) => pick(i, ["id", "type", "channel", "title", "hook", "caption", "hashtags"]));
     },
   );
@@ -291,6 +294,23 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
       reviews: z.array(z.object({ id: z.string().describe("From list_reviews"), quote: z.string().max(160).optional().describe("Another part of the review, word for word") })).min(1).max(5),
     },
     async (a) => pick((await rest("POST", `/projects/${await resolveProject(a.project_id)}/reviews/post`, { type: a.type, reviews: a.reviews })) as Json, ["id", "type", "title", "caption", "checks", "status"]),
+  );
+  tool(
+    "list_local_dates",
+    "Holidays and other dates between two days that suit the project's country and trade, and its weekly offer. make_month uses them by itself; generate_ideas takes one as occasion. Feasts that follow the moon are not listed. Free.",
+    { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD") },
+    async (a) => rest("GET", `/projects/${await resolveProject(a.project_id)}/dates?${new URLSearchParams({ from: a.from, to: a.to })}`),
+    true,
+  );
+  tool(
+    "update_local_offers",
+    "Set the country whose dates a project uses, and an offer that repeats every week. Only use an offer the user gave you: posts state it as fact. Leave one out to keep it; null clears it. Free.",
+    {
+      project_id: projectId,
+      country: z.enum(COUNTRIES).nullable().optional(),
+      weekly_offer: z.object({ weekday: z.number().int().min(1).max(7).describe("1 is Monday, 7 is Sunday"), text: z.string().min(3).max(160).describe("Such as: 2 croissants for $5"), until: z.string().nullable().optional().describe("Its last day, YYYY-MM-DD") }).nullable().optional(),
+    },
+    async (a) => pick((await rest("PATCH", `/projects/${await resolveProject(a.project_id)}`, { country: a.country, weeklyOffer: a.weekly_offer })) as Json, ["country", "weeklyOffer"]),
   );
   tool(
     "make_month",

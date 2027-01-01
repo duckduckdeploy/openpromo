@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
+import { dayBriefs, occasionBrief, occasionsOf } from "../services/dates";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat, addDays } from "@openpromo/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -11,7 +12,7 @@ import { env } from "../env";
 import { getHybridApi } from "../lib/hybridapi";
 import { approvalsOf } from "../services/approvals";
 import { backfillRecipes, chatEdit } from "../services/chat-editor";
-import { createCreation, editRefused, nextRevision, outOfDate, pageTexts, readyBrand, renderingConflict, startRender, unchanged, type Creation } from "../services/creations";
+import { createCreation, editRefused, nextRevision, outOfDate, pageTexts, readyBrand, renderingConflict, startRender, unchanged, type Creation, withOffer } from "../services/creations";
 import { translateCreation } from "../services/translate";
 import { writeIdeas } from "../services/writer";
 
@@ -59,16 +60,23 @@ export async function creationRoutes(app: FastifyInstance) {
         channel: z.string().max(40).optional(),
         type: z.enum(TYPES).optional(),
         notes: z.string().max(2000).optional(),
+        plannedFor: plannedDay.optional(),
+        occasion: z.string().max(40).optional(),
       }),
       request.body ?? {},
     );
+    const { plannedFor, occasion: key, ...asked } = input;
+    const from = plannedFor ?? new Date().toISOString().slice(0, 10);
+    const occasion = key ? occasionsOf(project, from, addDays(from, 366)).find((o) => o.key === key) : undefined;
+    if (key && !occasion) throw badRequest(project.country ? `There is no date called ${key} for this project.` : "Set the project's country first.");
+    const brief = occasion ? occasionBrief(occasion, from) : plannedFor ? dayBriefs(project, [plannedFor]).get(plannedFor) : undefined;
     const existing = await dataDb.select({ title: schema.ideas.title }).from(schema.ideas).where(eq(schema.ideas.projectId, project.id)).limit(60);
     const hybrid = await getHybridApi({ userId: project.userId, projectId: project.id, feature: "ideas" });
-    const { ideas, costUsd } = await writeIdeas(hybrid, { brand, ...input, avoidTitles: existing.map((e) => e.title) });
+    const { ideas, costUsd } = await writeIdeas(hybrid, { brand, ...asked, notes: [brief, asked.notes].filter(Boolean).join("\n"), avoidTitles: existing.map((e) => e.title) });
     const rows = ideas.length
       ? await dataDb
           .insert(schema.ideas)
-          .values(ideas.map((idea) => ({ projectId: project.id, goal: idea.goal, channel: idea.channel, type: idea.type, title: idea.title, hook: idea.hook, body: idea.body, caption: idea.caption, hashtags: idea.hashtags, cta: idea.cta, pointIds: idea.pointIds })))
+          .values(ideas.map((idea) => ({ projectId: project.id, goal: idea.goal, channel: idea.channel, type: idea.type, title: idea.title, hook: idea.hook, body: idea.body, caption: idea.caption, hashtags: idea.hashtags, cta: idea.cta, pointIds: idea.pointIds, plannedFor })))
           .returning()
       : [];
     return reply.status(201).send({ ok: true, data: rows, costUsd });
@@ -250,7 +258,7 @@ export async function creationRoutes(app: FastifyInstance) {
     if (revision !== undefined && revision !== creation.revision) throw outOfDate();
     const spec = input.spec ?? creation.spec;
     if (creation.type === "image" && spec.scenes.length > 1) throw badRequest("An image has one scene.");
-    const checks = project.brand ? checkCreation({ type: creation.type, spec, brand: project.brand, pages: await pageTexts(project.id), caption: input.caption ?? creation.caption }) : creation.checks;
+    const checks = project.brand ? checkCreation({ type: creation.type, spec, brand: withOffer(project, project.brand), pages: await pageTexts(project.id), caption: input.caption ?? creation.caption }) : creation.checks;
     const [updated] = await dataDb
       .update(schema.creations)
       .set({ ...input, spec, checks, status: statusAfterEdit(creation.status), revision: nextRevision })

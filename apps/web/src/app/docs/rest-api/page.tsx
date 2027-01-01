@@ -143,7 +143,9 @@ export default function RestApiPage() {
           [
             'PATCH /api/projects/:id',
             <span key="pa">
-              Rename it or replace the agent notes. Body: {code('{ "name"?: string, "context"?: object }')}.
+              Rename it, replace the agent notes, or set its language, country and weekly offer. Body:{' '}
+              {code('{ "name"?: string, "context"?: object, "language"?: string, "country"?: string | null, "weeklyOffer"?: { "weekday": 1–7, "text": string, "until"?: "YYYY-MM-DD" } | null }')}.
+              Weekday 1 is Monday.
             </span>,
           ],
           ['DELETE /api/projects/:id', 'Delete the project, everything in it and its files.'],
@@ -214,8 +216,8 @@ export default function RestApiPage() {
           [
             'POST /api/projects/:id/ideas',
             <span key="i">
-              Write new ideas from the brand profile. Body: {code('{ "count"?: 1–20, "goal"?, "channel"?, "type"?, "notes"?: string }')}.
-              Count defaults to 8. Answers <code>201</code> with the ideas and <code>costUsd</code>. About $0.02 – $0.08.
+              Write new ideas from the brand profile. Body: {code('{ "count"?: 1–20, "goal"?, "channel"?, "type"?, "notes"?: string, "plannedFor"?: "YYYY-MM-DD", "occasion"?: string }')}.
+              Count defaults to 8. An occasion is a key from <code>/dates</code>. Answers <code>201</code> with the ideas and <code>costUsd</code>. About $0.02 – $0.08.
             </span>,
           ],
           [
@@ -279,6 +281,7 @@ export default function RestApiPage() {
           ['POST /api/projects/:id/reviews/find', <span key="rf">Find the business on Google Maps ($0.07). Body: {code('{ "query"? }')}.</span>],
           ['POST /api/projects/:id/reviews/refresh', <span key="rr">Read its best reviews (about $0.02). Body: {code('{ "placeId"? }')}, needed the first time. Reviews of 4 and 5 stars with some words are kept, with first name and initial.</span>],
           ['POST /api/projects/:id/reviews/post', <span key="rp">Make a post that quotes them word for word, for free. Body: {code('{ "type": "image" | "carousel" | "reel", "reviews": [{ "id", "quote"? }] }')}.</span>],
+          ['GET /api/projects/:id/dates', <span key="ld">Holidays and trade days between <code>from</code> and <code>to</code> for the project’s country, and its weekly offer. Free.</span>],
           ['GET /api/projects/:id/plan', <span key="pg">How far the newest run of “Make a month” is. With <code>from</code>, <code>to</code> and <code>perWeek</code>: the free posting days and the price.</span>],
           [
             'POST /api/projects/:id/plan',
