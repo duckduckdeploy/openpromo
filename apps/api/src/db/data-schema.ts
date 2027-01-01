@@ -8,7 +8,7 @@
 import { relations, sql } from "drizzle-orm";
 import { doublePrecision, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 
-import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat } from "@openpromo/shared";
+import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat, Country, WeeklyOffer } from "@openpromo/shared";
 import { createdAt, updatedAt } from "./columns";
 
 export const apiCache = pgTable(
@@ -48,6 +48,9 @@ export const projects = pgTable(
     brandUpdatedAt: timestamp("brand_updated_at", { withTimezone: true }),
     // Free-form notes shared with agents over MCP (goals, campaigns, things to avoid).
     context: jsonb("context").$type<Record<string, unknown>>().notNull().default({}),
+    // Where its customers are, for holidays and other dates. Null: no dates are suggested.
+    country: text("country").$type<Country>(),
+    weeklyOffer: jsonb("weekly_offer").$type<WeeklyOffer | null>(),
     // The most this project may spend in a month, within the account's own limit. Null: no limit of its own.
     monthlyBudgetUsd: doublePrecision("monthly_budget_usd"),
     // The business on Google Maps, once the user has pointed it out.

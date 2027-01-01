@@ -43,7 +43,7 @@ export async function planRoutes(app: FastifyInstance) {
     let estimate = null;
     if (query.from !== undefined || query.to !== undefined) {
       const { from, to } = parse(dayRange, query);
-      const days = await freeDays(project.id, from, to, parse(z.object({ perWeek }), query).perWeek);
+      const days = await freeDays(project, from, to, parse(z.object({ perWeek }), query).perWeek);
       estimate = { days, posts: days.length, ...planPrice(days.length) };
     }
     return { ok: true, data: { latest: await latestPlan(project.id), estimate } };
@@ -59,7 +59,7 @@ export async function planRoutes(app: FastifyInstance) {
       z.object({ perWeek, types: z.array(z.enum(TYPES)).max(TYPES.length).default([]), channel: z.string().max(40).optional(), notes: z.string().max(2000).default(""), maxUsd: usd }),
       request.body,
     );
-    const days = await freeDays(project.id, from, to, input.perWeek);
+    const days = await freeDays(project, from, to, input.perWeek);
     if (!days.length) throw badRequest("Every posting day in this time already has a post.");
     if (days.length > MAX_POSTS) throw badRequest(`Up to ${MAX_POSTS} posts can be made at once. Choose fewer days.`);
     await getHybridApi({ userId: project.userId, projectId: project.id, feature: "ideas" });

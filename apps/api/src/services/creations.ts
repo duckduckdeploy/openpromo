@@ -1,5 +1,5 @@
 import { checkCreation } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, getTemplate, inQuality, type CreationType, type MediaFormat, type MediaQuality } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, getTemplate, inQuality, type CreationType, type MediaFormat, type MediaQuality, type BrandProfile, offerText } from "@openpromo/shared";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import { dispatch } from "../jobs/dispatch";
@@ -15,7 +15,13 @@ export type Creation = typeof schema.creations.$inferSelect;
 
 export function readyBrand(project: Project) {
   if (!project.brand) throw conflict(project.brandStatus === "failed" ? `The website could not be read: ${project.brandError ?? "unknown error"}. Read it again first.` : "The brand profile is still being built. Try again in a minute.");
-  return project.brand;
+  return withOffer(project, project.brand);
+}
+
+/** The weekly offer counts as one of the brand's own, for writing and for checking what was written. */
+export function withOffer({ weeklyOffer: offer }: Project, brand: BrandProfile): BrandProfile {
+  if (!offer || (offer.until && offer.until < new Date().toISOString().slice(0, 10))) return brand;
+  return { ...brand, positioning: { ...brand.positioning, offers: [offerText(offer), ...brand.positioning.offers] } };
 }
 
 /** Edits made during a render would be lost: the render saves its own copy of the scenes when its media is ready. */

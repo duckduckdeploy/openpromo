@@ -80,7 +80,7 @@ export type DraftIdea = z.infer<typeof ideasSchema>["ideas"][number];
 
 export async function writeIdeas(
   hybrid: HybridApi,
-  input: { brand: BrandProfile; count: number; goal?: IdeaGoal; channel?: string; type?: CreationType; types?: CreationType[]; notes?: string; avoidTitles?: string[] },
+  input: { brand: BrandProfile; count: number; goal?: IdeaGoal; channel?: string; type?: CreationType; types?: CreationType[]; notes?: string; avoidTitles?: string[]; /** One for each idea: its day, and what that day is for. */ days?: string[] },
 ): Promise<{ ideas: DraftIdea[]; costUsd: number }> {
   const asks = [
     `Write ${input.count} distinct social media post ideas for this business.`,
@@ -88,6 +88,7 @@ export async function writeIdeas(
     input.channel ? `Channel: ${input.channel}.` : "Spread them over Instagram, TikTok, LinkedIn and YouTube Shorts as suits each idea.",
     input.types?.length ? `Use only these formats, mixed: ${input.types.map((t) => CREATION_TYPES[t].label.toLowerCase()).join(", ")}.` : input.type ? `Every idea is made as a ${CREATION_TYPES[input.type].label.toLowerCase()}.` : "Choose the best format for each: image, carousel, reel, promo video or tutorial.",
     input.notes ? `Notes from the business: ${input.notes}` : "",
+    input.days?.length ? `Return them in the order of the days they are posted on:\n${input.days.map((day, i) => `${i + 1}. ${day}`).join("\n")}` : "",
     input.avoidTitles?.length ? `Do not repeat these existing ideas: ${input.avoidTitles.slice(0, 40).join("; ")}` : "",
   ]
     .filter(Boolean)

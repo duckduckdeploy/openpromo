@@ -1,7 +1,9 @@
 import { and, asc, desc, eq, gte, lte, ne, sql } from "drizzle-orm";
+import { dayName, type WeeklyOffer, weekdayOf } from "@openpromo/shared";
 import { dataDb, schema } from "../db";
 import { errorMessage, getHybridApi, isFatalForRun } from "../lib/hybridapi";
 import { createCreation, readyBrand, type Project } from "./creations";
+import { dayBriefs } from "./dates";
 import { writeIdeas } from "./writer";
 
 export type Plan = typeof schema.contentPlans.$inferSelect;
@@ -19,11 +21,15 @@ const cents = (usd: number) => Math.max(0, Math.ceil(usd * 100 - 1e-9)) / 100;
 /** Posting days by how many posts there are in a week (1 is Monday). */
 const WEEKDAYS: Record<number, number[]> = { 1: [2], 2: [2, 4], 3: [1, 3, 5], 4: [1, 2, 4, 5], 5: [1, 2, 3, 4, 5], 6: [1, 2, 3, 4, 5, 6], 7: [1, 2, 3, 4, 5, 6, 7] };
 
-export function postingDays(from: string, to: string, perWeek: number): string[] {
+/** With a weekly offer, its weekday takes the place of the nearest posting day. */
+export function postingDays(from: string, to: string, perWeek: number, offer?: WeeklyOffer | null): string[] {
+  const usual = WEEKDAYS[perWeek]!;
+  const near = offer && !usual.includes(offer.weekday) ? usual.toSorted((a, b) => Math.abs(a - offer.weekday) - Math.abs(b - offer.weekday))[0] : undefined;
+  const withOffer = usual.map((weekday) => (weekday === near ? offer!.weekday : weekday));
   const days: string[] = [];
   for (let at = Date.parse(from); at <= Date.parse(to); at += 86_400_000) {
-    const date = new Date(at);
-    if (WEEKDAYS[perWeek]!.includes(date.getUTCDay() || 7)) days.push(date.toISOString().slice(0, 10));
+    const day = new Date(at).toISOString().slice(0, 10);
+    if ((offer?.until && day > offer.until ? usual : withOffer).includes(weekdayOf(day))) days.push(day);
   }
   return days;
 }
@@ -34,14 +40,14 @@ export function planPrice(posts: number): { usd: number; maxUsd: number } {
 }
 
 /** The posting days that have nothing on them yet. */
-export async function freeDays(projectId: string, from: string, to: string, perWeek: number): Promise<string[]> {
+export async function freeDays({ id: projectId, weeklyOffer }: Project, from: string, to: string, perWeek: number): Promise<string[]> {
   const { creations, ideas } = schema;
   const [made, planned] = await Promise.all([
     dataDb.select({ day: creations.plannedFor }).from(creations).where(and(eq(creations.projectId, projectId), gte(creations.plannedFor, from), lte(creations.plannedFor, to))),
     dataDb.select({ day: ideas.plannedFor }).from(ideas).where(and(eq(ideas.projectId, projectId), ne(ideas.status, "archived"), gte(ideas.plannedFor, from), lte(ideas.plannedFor, to))),
   ]);
   const taken = new Set([...made, ...planned].map((r) => r.day));
-  return postingDays(from, to, perWeek).filter((day) => !taken.has(day));
+  return postingDays(from, to, perWeek, weeklyOffer).filter((day) => !taken.has(day));
 }
 
 const ideasOf = (planId: string) => dataDb.select().from(schema.ideas).where(eq(schema.ideas.planId, planId)).orderBy(asc(schema.ideas.plannedFor));
@@ -85,6 +91,7 @@ const finish = (planId: string, status: "done" | "failed", error: string | null)
 
 /** Writes the ideas that are missing, one for each day, a batch at a time. */
 async function writeMissingIdeas(project: Project, plan: Plan): Promise<"done" | "stopped" | "price"> {
+  const briefs = dayBriefs(project, plan.days);
   for (;;) {
     const have = new Set((await ideasOf(plan.id)).map((i) => i.plannedFor));
     const days = plan.days.filter((day) => !have.has(day)).slice(0, IDEAS_PER_CALL);
@@ -93,7 +100,7 @@ async function writeMissingIdeas(project: Project, plan: Plan): Promise<"done" |
     if (reserved !== "ok") return reserved;
     const earlier = await dataDb.select({ title: schema.ideas.title }).from(schema.ideas).where(eq(schema.ideas.projectId, project.id)).orderBy(desc(schema.ideas.createdAt)).limit(40);
     const hybrid = await getHybridApi({ userId: project.userId, projectId: project.id, feature: "ideas" });
-    const { ideas, costUsd } = await writeIdeas(hybrid, { brand: readyBrand(project), count: days.length, types: plan.types, channel: plan.channel ?? undefined, notes: plan.notes || undefined, avoidTitles: earlier.map((e) => e.title) });
+    const { ideas, costUsd } = await writeIdeas(hybrid, { brand: readyBrand(project), count: days.length, types: plan.types, channel: plan.channel ?? undefined, notes: plan.notes || undefined, days: days.map((day) => [dayName(day), briefs.get(day)].filter(Boolean).join(": ")), avoidTitles: earlier.map((e) => e.title) });
     if (ideas.length) await dataDb.insert(schema.ideas).values(ideas.map(({ goal, channel, type, title, hook, body, caption, hashtags, cta, pointIds }, i) => ({ projectId: project.id, planId: plan.id, plannedFor: days[i]!, goal, channel, type, title, hook, body, caption, hashtags, cta, pointIds })));
     await settle(plan.id, IDEAS_USD.most, costUsd);
     if (!ideas.length) throw new Error("No ideas came back. Try again in a moment.");

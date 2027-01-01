@@ -32,7 +32,7 @@ describe("team access", () => {
     const p = `/projects/${project.id}`;
     const range = "from=2027-02-01&to=2027-02-28";
 
-    for (const path of [p, `${p}/pages`, `${p}/members`, `${p}/ideas`, `${p}/creations`, `${p}/assets`, `${p}/reviews`, `${p}/approvals`, `${p}/plan?${range}`, `${p}/calendar?${range}`, `${p}/export?${range}`, `${p}/renders/estimate?${range}`, `/creations/${creation.id}`]) {
+    for (const path of [p, `${p}/pages`, `${p}/members`, `${p}/ideas`, `${p}/creations`, `${p}/assets`, `${p}/reviews`, `${p}/approvals`, `${p}/plan?${range}`, `${p}/dates?${range}`, `${p}/calendar?${range}`, `${p}/export?${range}`, `${p}/renders/estimate?${range}`, `/creations/${creation.id}`]) {
       expect((await viewer.api.get(path)).status, `viewer GET ${path}`).toBe(200);
       expect((await stranger.api.get(path)).status, `stranger GET ${path}`).toBe(404);
     }

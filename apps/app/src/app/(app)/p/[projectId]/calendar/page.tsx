@@ -1,17 +1,18 @@
 "use client";
 
-import { CREATION_TYPES } from "@openpromo/shared";
+import { CREATION_TYPES, offerRuns } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clapperboard, Download, Lightbulb, Sparkles, UserCheck, Wand2, X } from "lucide-react";
+import { CalendarHeart, ChevronLeft, ChevronRight, Clapperboard, Download, Lightbulb, Sparkles, UserCheck, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useState } from "react";
 import { ApprovalBadge, ApprovalCreated, ApprovalLinks, useAskApproval } from "@/components/approvals";
 import { CreationStatusBadge } from "@/components/media";
+import { LocalDates } from "@/components/local-dates";
 import { MakeMonth, PlanProgress, RenderMonth } from "@/components/make-month";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
-import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas } from "@/lib/hooks";
+import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas, useLocalDates } from "@/lib/hooks";
 import { addMonths, firstWeekday, lastDay, monthGrid, today } from "@/lib/month";
 
 /** What is dragged or selected: an entry on the calendar, or one that has no day yet. */
@@ -107,6 +108,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
   const [over, setOver] = useState<string | null>(null);
   const days = monthGrid(month, weekday);
   const calendar = useCalendar(projectId, days[0]!, days.at(-1)!);
+  const dates = useLocalDates(projectId, days[0]!, days.at(-1)!);
   const ideas = useIdeas(projectId);
   const creations = useCreations(projectId);
 
@@ -118,7 +120,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
     },
   });
   const ask = useAskApproval(projectId);
-  const [panel, setPanel] = useState<"make" | "render" | null>(null);
+  const [panel, setPanel] = useState<"make" | "render" | "dates" | null>(null);
   // The days of the month that are still to come.
   const from = start.startsWith(month) ? start : `${month}-01`;
   const past = lastDay(month) < start;
@@ -194,7 +196,10 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
             Today
           </Button>
         )}
-        <Button size="sm" className="ml-auto" disabled={past} aria-expanded={panel === "make"} onClick={() => setPanel(panel === "make" ? null : "make")}>
+        <Button size="sm" className="ml-auto" disabled={!dates.data} aria-expanded={panel === "dates"} onClick={() => setPanel(panel === "dates" ? null : "dates")}>
+          <CalendarHeart className="size-4" aria-hidden /> Local dates
+        </Button>
+        <Button size="sm" disabled={past} aria-expanded={panel === "make"} onClick={() => setPanel(panel === "make" ? null : "make")}>
           <Sparkles className="size-4" aria-hidden /> Make a month
         </Button>
         <Button size="sm" aria-expanded={panel === "render"} onClick={() => setPanel(panel === "render" ? null : "render")}>
@@ -209,6 +214,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
       </div>
       <PlanProgress projectId={projectId} />
       {panel === "make" && !past && <MakeMonth key={month} projectId={projectId} from={from} to={lastDay(month)} onClose={() => setPanel(null)} />}
+      {panel === "dates" && dates.data && <LocalDates projectId={projectId} dates={{ ...dates.data, occasions: dates.data.occasions.filter((o) => o.date.startsWith(month)) }} today={start} onClose={() => setPanel(null)} />}
       {panel === "render" && <RenderMonth key={month} projectId={projectId} from={`${month}-01`} to={lastDay(month)} onClose={() => setPanel(null)} />}
       {ask.data && <ApprovalCreated created={ask.data} />}
       {exported && (
@@ -238,6 +244,12 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
                   <time dateTime={d}>{Number(d.slice(8))}</time>
                   {d === start && " · Today"}
                 </p>
+                {dates.data?.occasions.filter((o) => o.date === d).map((o) => (
+                  <p key={o.key} className="text-[11px] leading-tight text-accent-text">
+                    {o.name}
+                  </p>
+                ))}
+                {dates.data?.weeklyOffer && offerRuns(dates.data.weeklyOffer, d) && <p className="line-clamp-2 text-[11px] leading-tight text-muted">{dates.data.weeklyOffer.text}</p>}
                 {entries.filter((e) => e.plannedFor === d).map((e) => chip(asPost(e), e))}
               </div>
             ))}

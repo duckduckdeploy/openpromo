@@ -1,4 +1,5 @@
-import { brandProfile, LANGUAGE_KEYS, type BrandProfile } from "@openpromo/shared";
+import { brandProfile, LANGUAGE_KEYS, type BrandProfile, COUNTRIES } from "@openpromo/shared";
+import { plannedDay } from "./creations";
 import { and, asc, desc, eq, ne, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -117,7 +118,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const project = await requireProject(user, request.params.projectId);
     const input = parseChanges(
-      z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional(), language: z.enum(LANGUAGE_KEYS).optional() }),
+      z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional(), language: z.enum(LANGUAGE_KEYS).optional(), country: z.enum(COUNTRIES).nullable().optional(), weeklyOffer: z.object({ weekday: z.number().int().min(1).max(7), text: z.string().trim().min(3).max(160), until: plannedDay.nullable().default(null) }).nullable().optional() }),
       request.body,
     );
     const [updated] = await dataDb.update(schema.projects).set(input).where(eq(schema.projects.id, project.id)).returning();

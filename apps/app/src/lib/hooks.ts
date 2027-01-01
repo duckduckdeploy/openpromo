@@ -1,6 +1,6 @@
 "use client";
 
-import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat } from "@openpromo/shared";
+import type { BrandProfile, CreationSpec, CreationType, IdeaGoal, MediaFormat, Country, Occasion, WeeklyOffer } from "@openpromo/shared";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { api } from "./api";
 import type { Me } from "./auth";
@@ -203,6 +203,10 @@ export type CalendarEntry = { id: string; title: string; type: CreationType; cha
   | { kind: "creation"; status: CreationStatus; format: MediaFormat; caption: string; posterAssetId: string | null; approval: ApprovalStatus | null }
   | { kind: "idea" }
 );
+
+export type LocalDates = { country: Country | null; weeklyOffer: WeeklyOffer | null; occasions: Occasion[] };
+export const useLocalDates = (projectId: string, from: string, to: string) =>
+  useQuery({ queryKey: ["dates", projectId, from, to], queryFn: () => api<LocalDates>(`/projects/${projectId}/dates`, { query: { from, to } }), placeholderData: keepPreviousData });
 
 export const useCalendar = (projectId: string, from: string, to: string) =>
   useQuery({
