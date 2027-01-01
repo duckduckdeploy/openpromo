@@ -241,6 +241,26 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
   );
   tool(
+    "make_month",
+    "Fill the free posting days between two days with drafts: an idea and a written creation for each, in the background. Without max_usd it only answers with the number of posts and the price (usd is usual, maxUsd the most), and how far the newest run is. Show the price, get a yes, then call it again with max_usd: nothing is started that could go over it. Follow it by calling this without max_usd. Nothing is rendered yet. About $0.06–0.10 a post.",
+    { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD"), per_week: z.number().int().min(1).max(7).optional().describe("Posts a week; 3 if left out"), types: z.array(z.enum(TYPES)).optional().describe("Only these kinds of post"), channel: z.string().optional(), notes: z.string().max(2000).optional().describe("Campaigns, offers or dates to use"), max_usd: z.number().positive().optional().describe("The most the user approved for writing") },
+    async (a) => {
+      const project = await resolveProject(a.project_id);
+      if (a.max_usd === undefined) return rest("GET", `/projects/${project}/plan?${new URLSearchParams({ from: a.from, to: a.to, perWeek: String(a.per_week ?? 3) })}`);
+      return rest("POST", `/projects/${project}/plan`, { from: a.from, to: a.to, perWeek: a.per_week, types: a.types, channel: a.channel, notes: a.notes, maxUsd: a.max_usd });
+    },
+  );
+  tool(
+    "render_month",
+    "Render every planned creation between two days that has no current render, each in its own size. Without max_usd it only answers with the price and what cannot be rendered. Show the price, get a yes, then call it again with max_usd. Runs in the background: get_calendar shows each one's status.",
+    { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD"), media_quality: z.enum(["draft", "standard", "best"]).optional().describe("The AI pictures, clips and voice; left out, each stays as it was"), max_usd: z.number().min(0).optional().describe("The most the user approved") },
+    async (a) => {
+      const project = await resolveProject(a.project_id);
+      if (a.max_usd === undefined) return rest("GET", `/projects/${project}/renders/estimate?${new URLSearchParams({ from: a.from, to: a.to, ...(a.media_quality ? { mediaQuality: a.media_quality } : {}) })}`);
+      return rest("POST", `/projects/${project}/renders`, { from: a.from, to: a.to, mediaQuality: a.media_quality, maxUsd: a.max_usd });
+    },
+  );
+  tool(
     "export_posts",
     "The finished posts planned between two days as one zip: files and captions in a folder per post, named by date, and posts.csv for scheduling tools. Also lists posts left out because they are not rendered or were changed after rendering. The link opens without signing in and works for 24 hours. Free.",
     { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD") },

@@ -2,12 +2,13 @@
 
 import { CREATION_TYPES } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, Lightbulb, UserCheck, Wand2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clapperboard, Download, Lightbulb, Sparkles, UserCheck, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useState } from "react";
 import { ApprovalBadge, ApprovalCreated, ApprovalLinks, useAskApproval } from "@/components/approvals";
 import { CreationStatusBadge } from "@/components/media";
+import { MakeMonth, PlanProgress, RenderMonth } from "@/components/make-month";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
 import { assetUrl, type CalendarEntry, type Creation, useCalendar, useCreations, useIdeas } from "@/lib/hooks";
@@ -117,6 +118,10 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
     },
   });
   const ask = useAskApproval(projectId);
+  const [panel, setPanel] = useState<"make" | "render" | null>(null);
+  // The days of the month that are still to come.
+  const from = start.startsWith(month) ? start : `${month}-01`;
+  const past = lastDay(month) < start;
   // Asked for first, so that posts left out of the zip are not missed.
   const exporting = useMutation({
     mutationFn: async (of: string) => {
@@ -189,13 +194,22 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
             Today
           </Button>
         )}
-        <Button size="sm" className="ml-auto" loading={ask.isPending} onClick={() => ask.mutate({ from: `${month}-01`, to: lastDay(month) })}>
+        <Button size="sm" className="ml-auto" disabled={past} aria-expanded={panel === "make"} onClick={() => setPanel(panel === "make" ? null : "make")}>
+          <Sparkles className="size-4" aria-hidden /> Make a month
+        </Button>
+        <Button size="sm" aria-expanded={panel === "render"} onClick={() => setPanel(panel === "render" ? null : "render")}>
+          <Clapperboard className="size-4" aria-hidden /> Render month
+        </Button>
+        <Button size="sm" loading={ask.isPending} onClick={() => ask.mutate({ from: `${month}-01`, to: lastDay(month) })}>
           <UserCheck className="size-4" aria-hidden /> Ask for approval
         </Button>
         <Button size="sm" loading={exporting.isPending} onClick={() => exporting.mutate(month)}>
           <Download className="size-4" aria-hidden /> Export month
         </Button>
       </div>
+      <PlanProgress projectId={projectId} />
+      {panel === "make" && !past && <MakeMonth key={month} projectId={projectId} from={from} to={lastDay(month)} onClose={() => setPanel(null)} />}
+      {panel === "render" && <RenderMonth key={month} projectId={projectId} from={`${month}-01`} to={lastDay(month)} onClose={() => setPanel(null)} />}
       {ask.data && <ApprovalCreated created={ask.data} />}
       {exported && (
         <p role="status" className="mb-4 text-[13px] text-muted">

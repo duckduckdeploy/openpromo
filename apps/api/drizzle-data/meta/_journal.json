@@ -50,6 +50,13 @@
       "when": 1798781501415,
       "tag": "0006_salty_photon",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798782036723,
+      "tag": "0007_ordinary_naoko",
+      "breakpoints": true
     }
   ]
 }

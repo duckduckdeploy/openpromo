@@ -160,6 +160,19 @@ export const useCreations = (projectId: string, types?: CreationType[]) =>
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === "rendering") ? 3000 : false),
   });
 
+/** A run of "Make a month". */
+export type Plan = { id: string; status: "queued" | "running" | "done" | "stopped" | "failed"; total: number; written: number; spentUsd: number; maxUsd: number; error: string | null; createdAt: string };
+export type PlanEstimate = { days: string[]; posts: number; usd: number; maxUsd: number };
+
+export const planActive = (plan: Plan | null | undefined) => plan?.status === "queued" || plan?.status === "running";
+
+export const usePlan = (projectId: string) =>
+  useQuery({
+    queryKey: ["plan", projectId],
+    queryFn: () => api<{ latest: Plan | null }>(`/projects/${projectId}/plan`),
+    refetchInterval: (query) => (planActive(query.state.data?.latest) ? 3000 : false),
+  });
+
 export type ApprovalStatus = "waiting" | "approved" | "changes";
 
 /** A page where the client answers, with what they said about each post. */

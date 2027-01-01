@@ -148,6 +148,8 @@ export const ideas = pgTable(
     status: text("status").$type<IdeaStatus>().notNull().default("new"),
     // Optional slot on the content calendar (a date, no time).
     plannedFor: text("planned_for"),
+    // The run of "Make a month" it came from.
+    planId: uuid("plan_id"),
     createdAt: createdAt(),
   },
   (t) => [index("ideas_project_idx").on(t.projectId, t.createdAt)],
@@ -279,6 +281,35 @@ export const creationsRelations = relations(creations, ({ one, many }) => ({
   project: one(projects, { fields: [creations.projectId], references: [projects.id] }),
   renders: many(renders),
 }));
+
+// ── A month of posts, written in the background within an approved price ─────
+export const contentPlans = pgTable(
+  "content_plans",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    status: text("status").$type<"queued" | "running" | "done" | "stopped" | "failed">().notNull().default("queued"),
+    // One post a day on these days.
+    days: text("days").array().notNull(),
+    types: text("types").array().$type<CreationType[]>().notNull().default([]),
+    channel: text("channel"),
+    notes: text("notes").notNull().default(""),
+    // The user approved spending up to this; nothing is started that could go over it.
+    maxUsd: doublePrecision("max_usd").notNull(),
+    spentUsd: doublePrecision("spent_usd").notNull().default(0),
+    // Set aside for calls that are running, or that ended without telling their price.
+    reservedUsd: doublePrecision("reserved_usd").notNull().default(0),
+    error: text("error"),
+    createdAt: createdAt(),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("content_plans_project_idx").on(t.projectId, t.createdAt),
+    uniqueIndex("content_plans_active_idx").on(t.projectId).where(sql`${t.status} in ('queued', 'running')`),
+  ],
+);
 
 // ── Client approval: a page without an account, and the client's answer to each post ──
 export const approvalLinks = pgTable(

@@ -1,22 +1,18 @@
 import { createHash } from "node:crypto";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, getTemplate, IDEA_GOALS, inQuality, isDay, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
-import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
-import { dispatch } from "../jobs/dispatch";
 import { requireProject, requireUser } from "../lib/context";
-import { AppError, badRequest, conflict, isUniqueViolation, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
+import { badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { env } from "../env";
 import { getHybridApi } from "../lib/hybridapi";
 import { approvalsOf } from "../services/approvals";
 import { backfillRecipes, chatEdit } from "../services/chat-editor";
-import { writeFromTemplate } from "../services/template-writer";
-import { writeCreation, writeIdeas, type AssetSummary } from "../services/writer";
-
-type Project = typeof schema.projects.$inferSelect;
-type Creation = typeof schema.creations.$inferSelect;
+import { createCreation, editRefused, nextRevision, outOfDate, pageTexts, readyBrand, renderingConflict, startRender, unchanged, type Creation } from "../services/creations";
+import { writeIdeas } from "../services/writer";
 
 const TYPES = Object.keys(CREATION_TYPES) as [CreationType, ...CreationType[]];
 const GOALS = Object.keys(IDEA_GOALS) as [IdeaGoal, ...IdeaGoal[]];
@@ -25,22 +21,6 @@ const FORMATS = FORMAT_KEYS as [MediaFormat, ...MediaFormat[]];
 /** A day on the content calendar. */
 export const plannedDay = z.string().refine(isDay, "use a date such as 2027-01-31");
 
-function readyBrand(project: Project) {
-  if (!project.brand) throw conflict(project.brandStatus === "failed" ? `The website could not be read: ${project.brandError ?? "unknown error"}. Read it again first.` : "The brand profile is still being built. Try again in a minute.");
-  return project.brand;
-}
-
-/** Edits made during a render would be lost: the render saves its own copy of the scenes when its media is ready. */
-const renderingConflict = () => conflict("Wait for the render to finish before editing.");
-/** The creation as it was read: not rendering, and not changed by anyone since. */
-const unchanged = (creation: Creation) => and(eq(schema.creations.id, creation.id), ne(schema.creations.status, "rendering"), eq(schema.creations.revision, creation.revision));
-const nextRevision = sql`${schema.creations.revision} + 1`;
-const outOfDate = () => new AppError(409, "out_of_date", "This was changed somewhere else in the meantime. Reload it, then make your change again.");
-/** Why a write guarded by `unchanged` found nothing to update. */
-async function editRefused(creationId: string): Promise<AppError> {
-  const [now] = await dataDb.select({ status: schema.creations.status }).from(schema.creations).where(eq(schema.creations.id, creationId));
-  return !now ? notFound("Creation") : now.status === "rendering" ? renderingConflict() : outOfDate();
-}
 /** An edited creation no longer matches its last render. */
 const statusAfterEdit = (status: Creation["status"]) => (status === "failed" || status === "done" ? "ready" : status);
 
@@ -53,31 +33,6 @@ export async function requireCreation(userId: string, creationId: string) {
     .limit(1);
   if (!row || row.project.userId !== userId) throw notFound("Creation");
   return row;
-}
-
-/** The pictures a writer may use: website screenshots, product photos, uploads, earlier generations. */
-async function assetSummaries(projectId: string): Promise<AssetSummary[]> {
-  const rows = await dataDb
-    .select()
-    .from(schema.assets)
-    .where(and(eq(schema.assets.projectId, projectId), inArray(schema.assets.role, ["screenshot", "product", "photo", "background", "broll"])))
-    .orderBy(desc(schema.assets.createdAt))
-    .limit(40);
-  return rows.map((a) => ({
-    id: a.id,
-    role: a.role,
-    name: a.name,
-    url: typeof a.meta.url === "string" ? a.meta.url : undefined,
-    device: typeof a.meta.device === "string" ? a.meta.device : undefined,
-    width: a.width,
-    height: a.height,
-  }));
-}
-
-/** The text of the pages the brand was read from, for grounding checks. */
-async function pageTexts(projectId: string): Promise<string[]> {
-  const rows = await dataDb.select({ markdown: schema.brandPages.markdown }).from(schema.brandPages).where(eq(schema.brandPages.projectId, projectId));
-  return rows.map((r) => r.markdown);
 }
 
 const FIT_HASH = `sha256-${createHash("sha256").update(FIT_SCRIPT).digest("base64")}`;
@@ -196,32 +151,8 @@ export async function creationRoutes(app: FastifyInstance) {
       }),
       request.body,
     );
-    const template = input.templateId ? getTemplate(input.templateId) : undefined;
-    if (input.templateId && !template) throw badRequest(`No template called ${input.templateId}.`);
-    if (template && template.type !== input.type) throw badRequest(`${template.name} makes a ${CREATION_TYPES[template.type].label.toLowerCase()}.`);
-    const formats = (template?.formats ?? CREATION_TYPES[input.type].formats) as readonly MediaFormat[];
-    const format = input.format ?? formats[0]!;
-    if (!formats.includes(format)) throw badRequest(`A ${CREATION_TYPES[input.type].label.toLowerCase()} can be ${formats.join(", ")}.`);
-    let brief = input.brief?.trim() ?? "";
-    let idea: typeof schema.ideas.$inferSelect | undefined;
-    if (input.ideaId) {
-      [idea] = await dataDb.select().from(schema.ideas).where(and(eq(schema.ideas.id, input.ideaId), eq(schema.ideas.projectId, project.id)));
-      if (!idea) throw notFound("Idea");
-      brief = `${idea.title}. Hook: ${idea.hook}. ${idea.body} CTA: ${idea.cta ?? ""}. Selling points: ${idea.pointIds.join(", ")}. ${brief}`;
-    }
-    if (!brief && !template) throw badRequest("Give a brief, pick an idea or pick a template.");
-
-    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: `write.${input.type}` });
-    const draft = { brand, type: input.type, format, assets: await assetSummaries(project.id), brief, voice: input.voice, allowGenerated: input.allowGenerated };
-    const written = template ? await writeFromTemplate(hybrid, { ...draft, templateId: template.id }) : await writeCreation(hybrid, draft);
-    const caption = idea && !written.caption.trim() ? `${idea.caption}\n\n${idea.hashtags.map((h) => `#${h}`).join(" ")}` : written.caption;
-    const checks = checkCreation({ type: input.type, spec: written.spec, brand, pages: await pageTexts(project.id), caption });
-    const [creation] = await dataDb
-      .insert(schema.creations)
-      .values({ projectId: project.id, ideaId: idea?.id ?? null, type: input.type, title: written.title, format, spec: written.spec, checks, caption, plannedFor: idea?.plannedFor ?? null, status: "ready" })
-      .returning();
-    if (idea) await dataDb.update(schema.ideas).set({ status: "used" }).where(eq(schema.ideas.id, idea.id));
-    return reply.status(201).send({ ok: true, data: creation, costUsd: written.costUsd });
+    const { creation, costUsd } = await createCreation(project, input);
+    return reply.status(201).send({ ok: true, data: creation, costUsd });
   });
 
   app.get<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
@@ -385,40 +316,7 @@ export async function creationRoutes(app: FastifyInstance) {
       }),
       request.body ?? {},
     );
-    if (input.format && input.formats) throw badRequest("Give format or formats, not both.");
-    const [format, ...nextFormats] = [...new Set(input.formats ?? [input.format ?? creation.format])];
-    for (const wanted of [format!, ...nextFormats]) {
-      if (!(CREATION_TYPES[creation.type].formats as readonly string[]).includes(wanted)) throw badRequest(`This ${creation.type} cannot be ${wanted}.`);
-    }
-    // Checked again here: the saved checks may predate a brand edit or a change in the rules.
-    const saved = creationSpec.parse(creation.spec);
-    const spec = input.mediaQuality ? inQuality(saved, input.mediaQuality) : saved;
-    const checks = checkCreation({ type: creation.type, spec, brand, pages: await pageTexts(project.id), caption: creation.caption });
-    await dataDb.update(schema.creations).set({ checks }).where(eq(schema.creations.id, creation.id));
-    const errors = checks.filter((c) => c.level === "error");
-    if (errors.length) throw badRequest(`Fix these first: ${errors.map((e) => e.message).join(" ")}`, { checks: errors });
-    const [active] = await dataDb.select({ id: schema.renders.id }).from(schema.renders).where(and(eq(schema.renders.creationId, creation.id), inArray(schema.renders.status, ["queued", "running"]))).limit(1);
-    if (active) throw conflict("This creation is already rendering.");
-    // Spend happens in the job; a key is needed before queuing anything.
-    await getHybridApi({ userId: user.id, projectId: project.id, feature: "render", freeOnly: true });
-    if (spec !== saved) {
-      const [switched] = await dataDb.update(schema.creations).set({ spec, revision: nextRevision }).where(unchanged(creation)).returning({ id: schema.creations.id });
-      if (!switched) throw await editRefused(creation.id);
-    }
-    const [render] = await dataDb
-      .insert(schema.renders)
-      .values({ projectId: project.id, creationId: creation.id, format: format!, nextFormats, quality: input.quality })
-      .returning()
-      .catch((error: unknown) => {
-        // Two clicks at once both passed the check above; the database lets one through.
-        throw isUniqueViolation(error) ? conflict("This creation is already rendering.") : error;
-      });
-    await dataDb.update(schema.creations).set({ status: "rendering", error: null }).where(eq(schema.creations.id, creation.id));
-    await dispatch("render.run", { renderId: render!.id }, async (message) => {
-      await dataDb.update(schema.renders).set({ status: "failed", error: message }).where(eq(schema.renders.id, render!.id));
-      await dataDb.update(schema.creations).set({ status: "failed", error: message }).where(eq(schema.creations.id, creation.id));
-    });
-    return reply.status(202).send({ ok: true, data: render });
+    return reply.status(202).send({ ok: true, data: await startRender(project, creation, input) });
   });
 
   app.get<{ Params: { renderId: string } }>("/renders/:renderId", async (request) => {

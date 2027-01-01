@@ -5,6 +5,7 @@ import { env } from "../env";
 export type JobMap = {
   "brand.ingest": { projectId: string };
   "render.run": { renderId: string };
+  "plan.run": { planId: string };
   "maintenance.cleanup": Record<string, never>;
 };
 
@@ -38,6 +39,7 @@ async function ensureStarted() {
 const QUEUES: Record<keyof JobMap, true> = {
   "brand.ingest": true,
   "render.run": true,
+  "plan.run": true,
   "maintenance.cleanup": true,
 };
 
@@ -52,12 +54,15 @@ export async function startWorker(log: FastifyBaseLogger) {
   // Importing the job modules registers their handlers.
   await import("./brand");
   await import("./render");
+  await import("./plan");
   await import("./maintenance");
 
   await ensureStarted();
   // Before any job is taken: whatever still says "running" now belongs to the previous process.
   const { resumeInterruptedRenders } = await import("./render");
   await resumeInterruptedRenders(log);
+  const { resumeInterruptedPlans } = await import("./plan");
+  await resumeInterruptedPlans(log);
   const { failInterruptedReads } = await import("./brand");
   await failInterruptedReads(log);
 
