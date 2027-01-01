@@ -8,6 +8,6 @@
   "exports": { ".": "./src/index.ts" },
   "scripts": { "typecheck": "tsc -p tsconfig.json", "test": "vitest run --passWithNoTests" },
   "dependencies": { "@openpromo/shared": "workspace:*" },
-  "devDependencies": { "typescript": "^7.0.2", "vite": "^8.3.7",
- "vitest": "^5.0.4", "@types/node": "^26" }
+  "devDependencies": { "typescript": "^7.1.2", "vite": "^8.3.7",
+ "vitest": "^5.1.2", "@types/node": "^26" }
 }
