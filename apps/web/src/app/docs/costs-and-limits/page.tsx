@@ -30,6 +30,15 @@ export default function CostsPage() {
         their length in seconds.
       </p>
 
+      <h2 id="quality">Draft, Standard or Best</h2>
+      <p>
+        You choose the quality of the AI pictures, clips and voice when you render, with the price shown for each.{' '}
+        <strong>Draft</strong> shows moving stills in place of AI clips, so a video can be checked for a few cents a scene.{' '}
+        <strong>Standard</strong> uses the best models for the price, with clips in 720p. <strong>Best</strong> uses the top
+        models, with clips in 1080p, and costs several times more. Changing the quality makes every AI piece again; going back
+        to one you already rendered in reuses what was made then. Your own photos and files are never replaced.
+      </p>
+
       <h2 id="caching">What is cached</h2>
       <p>
         Generated pieces (voice lines, music, AI pictures and AI clips) are kept per project, keyed by exactly what was asked

@@ -25,6 +25,13 @@ export interface MediaModel {
   resolutions?: readonly string[];
   /** Speech: the default voice. */
   defaultVoice?: string;
+  /**
+   * Video: USD per second by resolution, with sound and (where `generateAudio: false` is taken and
+   * cheaper) without. Models add sound unless told not to, so a muted clip should say so.
+   */
+  perSecond?: Readonly<Record<string, { sound: number; silent?: number }>>;
+  /** Other ids that run this model; kept so that saved creations still find it. */
+  aliases?: readonly string[];
   /** Estimated USD for one output: images and music per item, video per second, speech per 1,000 characters. */
   estimateUsd: number;
   /** Lowest the job can cost (the $0.01 minimum for speech). */
@@ -33,6 +40,8 @@ export interface MediaModel {
 
 const A_COMMON = ['1:1', '4:3', '3:4', '3:2', '2:3', '16:9', '9:16'] as const;
 const VERTICAL_VIDEO = ['16:9', '9:16'] as const;
+
+const range = (from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => from + i);
 
 export const MEDIA_MODELS: readonly MediaModel[] = [
   // Images
@@ -100,9 +109,10 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     note: '1080p, natural speech with lip-sync, smooth motion',
     aspectRatios: ['16:9', '9:16', '1:1'],
     acceptsImage: true,
-    durations: [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
+    durations: range(3, 15),
     resolutions: ['720p'],
-    estimateUsd: 0.35,
+    perSecond: { '720p': { sound: 0.286, silent: 0.19 } },
+    estimateUsd: 0.286,
   },
   {
     id: 'x-ai/grok-imagine-video-1.5',
@@ -113,17 +123,69 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     acceptsImage: true,
     durations: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
     resolutions: ['480p', '720p', '1080p'],
-    estimateUsd: 0.3,
+    perSecond: { '480p': { sound: 0.16 }, '720p': { sound: 0.28 }, '1080p': { sound: 0.5 } },
+    estimateUsd: 0.28,
   },
   {
-    id: 'minimax/hailuo-3',
+    id: 'x-ai/grok-imagine-video-1.5-lite',
     kind: 'video',
-    label: 'Hailuo 3',
-    note: '1440p, strong for talking people and characters',
+    label: 'Grok Imagine Video 1.5 Lite',
+    note: 'Cheapest clips; no sound',
+    aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '3:2', '2:3'],
+    acceptsImage: true,
+    durations: range(1, 15),
+    resolutions: ['480p', '720p', '1080p'],
+    perSecond: { '480p': { sound: 0.04 }, '720p': { sound: 0.06 }, '1080p': { sound: 0.3 } },
+    estimateUsd: 0.06,
+  },
+  {
+    id: 'kwaivgi/kling-v4.5-preview',
+    kind: 'video',
+    label: 'Kling 4.5 Preview',
+    note: 'Shots up to 45 seconds; no sound',
+    aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    acceptsImage: true,
+    durations: range(3, 45),
+    resolutions: ['480p', '1080p'],
+    perSecond: { '480p': { sound: 0.098 }, '1080p': { sound: 0.394 } },
+    estimateUsd: 0.394,
+  },
+  {
+    id: 'alibaba/happy-wan',
+    kind: 'video',
+    label: 'Happy Wan',
+    note: 'Shots up to 45 seconds, with sound',
+    aspectRatios: ['21:9', '16:9', '4:3', '1:1', '3:4', '9:16'],
+    acceptsImage: true,
+    durations: range(2, 45),
+    resolutions: ['480p', '720p', '1080p'],
+    perSecond: { '480p': { sound: 0.1 }, '720p': { sound: 0.2 }, '1080p': { sound: 0.4 } },
+    estimateUsd: 0.4,
+  },
+  {
+    id: 'bytedance/seedance-2.6-flash',
+    kind: 'video',
+    label: 'Seedance 2.6 Flash',
+    note: 'Shots up to 30 seconds, with sound',
+    aspectRatios: ['16:9', '4:3', '1:1', '3:4', '9:16', '21:9'],
+    acceptsImage: true,
+    durations: range(4, 30),
+    resolutions: ['720p', '1080p'],
+    perSecond: { '720p': { sound: 0.21 }, '1080p': { sound: 0.43 } },
+    estimateUsd: 0.21,
+  },
+  {
+    id: 'minimax/minimax-h3',
+    aliases: ['minimax/hailuo-3'],
+    kind: 'video',
+    label: 'MiniMax H3',
+    note: '2K, strong for talking people and characters',
     aspectRatios: ['16:9', '9:16', '1:1', '4:3', '3:4', '21:9'],
     acceptsImage: true,
-    durations: [5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15],
-    estimateUsd: 0.27,
+    durations: range(5, 15),
+    resolutions: ['2K'],
+    perSecond: { '2K': { sound: 0.26 } },
+    estimateUsd: 0.26,
   },
   {
     id: 'bytedance/seedance-1-5-pro',
@@ -145,6 +207,7 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     acceptsImage: true,
     durations: [4, 6, 8],
     resolutions: ['720p', '1080p'],
+    perSecond: { '720p': { sound: 0.11, silent: 0.06 }, '1080p': { sound: 0.17, silent: 0.11 } },
     estimateUsd: 0.11,
   },
   {
@@ -156,6 +219,7 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     acceptsImage: true,
     durations: [4, 6, 8],
     resolutions: ['720p', '1080p'],
+    perSecond: { '720p': { sound: 0.21, silent: 0.17 }, '1080p': { sound: 0.25, silent: 0.21 } },
     estimateUsd: 0.21,
   },
   {
@@ -165,9 +229,10 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     note: 'Smooth motion; square too',
     aspectRatios: ['16:9', '9:16', '1:1'],
     acceptsImage: true,
-    durations: [3, 4, 5, 6, 7, 8, 9, 10],
+    durations: range(3, 15),
     resolutions: ['720p'],
-    estimateUsd: 0.18,
+    perSecond: { '720p': { sound: 0.214, silent: 0.143 } },
+    estimateUsd: 0.214,
   },
   // Speech (per 1,000 characters, $0.01 minimum per job)
   {
@@ -233,6 +298,15 @@ export const MEDIA_MODELS: readonly MediaModel[] = [
     acceptsImage: false,
     estimateUsd: 0.16,
   },
+  {
+    id: 'google/lyria-3.5',
+    kind: 'music',
+    label: 'Lyria 3.5',
+    note: 'Newest Lyria, one track',
+    aspectRatios: [],
+    acceptsImage: false,
+    estimateUsd: 0.16,
+  },
 ];
 
 export const DEFAULT_MEDIA_MODELS: Record<MediaKind, string> = {
@@ -246,20 +320,33 @@ export const DEFAULT_MEDIA_MODELS: Record<MediaKind, string> = {
 export const DRAFT_IMAGE_MODEL = 'black-forest-labs/flux.2-klein-4b';
 
 export function mediaModel(id: string): MediaModel | undefined {
-  return MEDIA_MODELS.find((m) => m.id === id);
+  return MEDIA_MODELS.find((m) => m.id === id || m.aliases?.includes(id));
 }
+
+/** The resolution to ask a video model for: the wanted one, else the next one up, else its highest. */
+export function clipResolution(model: string, wanted: '480p' | '720p' | '1080p'): string | undefined {
+  const offered = mediaModel(model)?.resolutions;
+  if (!offered) return wanted;
+  const height = (r: string) => (r === '2K' ? 1440 : r === '4K' ? 2160 : Number.parseInt(r, 10));
+  return offered.find((r) => height(r) >= height(wanted)) ?? offered[offered.length - 1];
+}
+
+/** True when `generateAudio: false` makes this model's clips cheaper. */
+export const canSilence = (model: string): boolean => Object.values(mediaModel(model)?.perSecond ?? {}).some((p) => p.silent !== undefined);
 
 /**
  * Estimated USD for one job. Unknown models are allowed through (HybridAPI has more than we list),
  * but their price is unknown, so they reserve a conservative $1.
  */
-export function estimateMediaUsd(model: string, prompt: string, options: { duration?: string } = {}): number {
+export function estimateMediaUsd(model: string, prompt: string, options: { duration?: string; resolution?: string; generateAudio?: boolean } = {}): number {
   const m = mediaModel(model);
   if (!m) return 1;
   switch (m.kind) {
     case 'video': {
       const seconds = Number(options.duration ?? m.durations?.[0] ?? 6);
-      return round(m.estimateUsd * (Number.isFinite(seconds) ? seconds : 6));
+      const price = options.resolution ? m.perSecond?.[options.resolution] : undefined;
+      const perSecond = price ? (options.generateAudio === false ? (price.silent ?? price.sound) : price.sound) : m.estimateUsd;
+      return round(perSecond * (Number.isFinite(seconds) ? seconds : 6));
     }
     case 'speech':
       return round(Math.max(m.minUsd ?? 0, (m.estimateUsd * new TextEncoder().encode(prompt).length) / 1000));

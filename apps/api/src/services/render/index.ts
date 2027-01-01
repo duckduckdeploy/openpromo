@@ -3,8 +3,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, toSrt, videoDocument, type CaptionCue, type DocumentInput, type RenderAssets, type SpokenLine, type VoiceClip } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, getTemplate, MEDIA_FORMATS, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
-import { DEFAULT_MEDIA_MODELS, mediaModel, nearestAspectRatio } from "@openpromo/hybridapi";
+import { clipOptions, CREATION_TYPES, creationSpec, drawsClipsAsStills, getTemplate, imageModelFor, MEDIA_FORMATS, speechModelFor, videoModelFor, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
+import { nearestAspectRatio } from "@openpromo/hybridapi";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
@@ -73,19 +73,12 @@ function styleOf(ctx: Ctx): string {
   return template?.look || ctx.brand.visual.imageryStyle.join(", ");
 }
 
-/** The shortest clip length the model makes that covers the scene. */
-function clipSeconds(model: string, sceneMs: number): string {
-  const lengths = mediaModel(model)?.durations ?? [4, 6, 8];
-  const wanted = sceneMs / 1000;
-  return String(lengths.find((s) => s >= wanted) ?? lengths[lengths.length - 1]);
-}
-
 /** Draws each cast member's reference sheet once; every scene they appear in is drawn from it. */
 async function fillCast(ctx: Ctx): Promise<void> {
   const style = styleOf(ctx);
   for (const member of ctx.spec.cast) {
     if (member.sheetAssetId) continue;
-    const model = DEFAULT_MEDIA_MODELS.image;
+    const model = imageModelFor(ctx.spec);
     const asset = await make(ctx, {
       target: `cast:${member.id}`,
       kind: "image",
@@ -97,6 +90,12 @@ async function fillCast(ctx: Ctx): Promise<void> {
     });
     member.sheetAssetId = asset.id;
   }
+}
+
+/** A first frame in the clip's own size. */
+function firstFrameSize(resolution: string | undefined, wide: boolean): { width: number; height: number } {
+  const [long, short] = resolution === "1080p" || resolution === "2K" ? [1920, 1080] : [1280, 720];
+  return wide ? { width: long, height: short } : { width: short, height: long };
 }
 
 async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "broll" | "photo", target: string, sceneMs = 6000, dialogue = ""): Promise<void> {
@@ -114,27 +113,38 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
   const noText = ref.generate.allowText ? "" : " No text, no letters, no logos.";
 
   // A clip that starts from a drawn keyframe: draw it first, so the cast and the product look right.
-  if (kind === "video" && !ref.generate.sourceAssetId && ref.generate.keyframe) {
-    const imageModel = DEFAULT_MEDIA_MODELS.image;
+  // A draft goes no further than that picture, and draws one from the clip's words if there is none.
+  const draftStill = kind === "video" && drawsClipsAsStills(ctx.spec.mediaQuality);
+  const firstFrame = ref.generate.keyframe || (draftStill ? ref.generate.prompt : "");
+  let frameId = ref.generate.sourceAssetId;
+  if (kind === "video" && !frameId && firstFrame) {
+    const imageModel = imageModelFor(ctx.spec);
     const frame = await make(ctx, {
       target: `${target}:keyframe`,
       kind: "image",
       role: "photo",
       model: imageModel,
-      prompt: `${ref.generate.keyframe}${style ? `. Visual style: ${style}` : ""}.${castNote || single}${noText}`,
+      prompt: `${firstFrame}${style ? `. Visual style: ${style}` : ""}.${castNote || single}${noText}`,
       options: { aspectRatio: nearestAspectRatio(imageModel, width, height) ?? "1:1" },
       referenceAssetIds: castRefs.length ? castRefs : referencesFor(ctx),
-      name: `Keyframe: ${ref.generate.keyframe.slice(0, 70)}`,
+      name: `Keyframe: ${firstFrame.slice(0, 70)}`,
       take: ref.generate.take,
     });
-    ref.generate.sourceAssetId = frame.id;
+    frameId = frame.id;
+    if (ref.generate.keyframe) ref.generate.sourceAssetId = frame.id;
+  }
+  if (draftStill) {
+    ref.assetId = frameId;
+    ref.made = ref.generate;
+    ref.generate = null;
+    return;
   }
 
-  const template = ctx.spec.templateId ? getTemplate(ctx.spec.templateId) : undefined;
-  const model = ref.generate.model ?? (kind === "video" ? template?.models?.video : template?.models?.image) ?? DEFAULT_MEDIA_MODELS[kind === "video" ? "video" : "image"];
+  const model = ref.generate.model ?? (kind === "video" ? videoModelFor(ctx.spec) : imageModelFor(ctx.spec, ref.generate.allowText));
   const speech = dialogue.trim() ? ` The person says, clearly and naturally: "${dialogue.trim()}"` : "";
   const sound = kind === "video" ? (ref.keepAudio ? (speech ? "" : " Natural ambient sound only, no speech.") : " No dialogue, no speech.") : "";
   const prompt = kind === "video" ? `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${speech}${sound}${noText}` : `${ref.generate.prompt}${style ? `. Visual style: ${style}` : ""}.${castNote}${noText}`;
+  const clip = kind === "video" ? clipOptions(ctx.spec, model, sceneMs, ref.keepAudio) : undefined;
   const asset = await make(ctx, {
     target,
     kind: kind === "video" ? "video" : "image",
@@ -145,9 +155,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
       kind === "video"
         ? {
             aspectRatio: width >= height ? "16:9" : "9:16",
-            duration: clipSeconds(model, sceneMs),
-            resolution: "720p",
-            ...(ref.keepAudio ? { generateAudio: true } : {}),
+            ...clip,
           }
         : { aspectRatio: nearestAspectRatio(model, width, height) ?? "1:1" },
     referenceAssetIds:
@@ -161,7 +169,7 @@ async function fillMedia(ctx: Ctx, ref: MediaRef | null, role: "background" | "b
             ? referencesFor(ctx)
             : [],
     // A first frame must already have the clip's shape, or the model pads or crops it on its own.
-    referenceSize: kind === "video" && ref.generate.sourceAssetId ? (width >= height ? { width: 1280, height: 720 } : { width: 720, height: 1280 }) : undefined,
+    referenceSize: clip && ref.generate.sourceAssetId ? firstFrameSize(clip.resolution, width >= height) : undefined,
     name: ref.generate.prompt.slice(0, 80),
     take: ref.generate.take,
   });
@@ -217,7 +225,7 @@ async function fillVoice(ctx: Ctx): Promise<Map<string, Asset>> {
       kind: "speech",
       role: "voice",
       prompt: text,
-      model: ctx.spec.audio.voice.model,
+      model: ctx.spec.audio.voice.model ?? speechModelFor(ctx.spec),
       options: ctx.spec.audio.voice.voice ? { voice: ctx.spec.audio.voice.voice } : {},
       name: `Voice: ${text.slice(0, 60)}`,
     });
@@ -372,6 +380,17 @@ export function sceneTimings(durations: number[], voiceMs: Array<number | null>)
   return { starts, durations: out };
 }
 
+/** The camera moves over the pictures that stand in for clips in a draft. Only in the render: the saved spec keeps what the user chose. */
+function movingStills(spec: CreationSpec, files: RenderAssets["files"]): CreationSpec {
+  const next = structuredClone(spec);
+  next.scenes.forEach((scene, i) => {
+    for (const ref of [scene.media, scene.background]) {
+      if (ref?.made?.kind === "video" && ref.assetId && files[ref.assetId] && !files[ref.assetId]!.video && ref.motion === "none") ref.motion = i % 2 ? "pull-out" : "push-in";
+    }
+  });
+  return next;
+}
+
 async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, music: Asset | null) {
   ensureFfmpegOnPath();
   // Hyperframes allows a page 60 s to load; a reel with a dozen AI clips needs longer on a busy server.
@@ -431,7 +450,7 @@ async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, 
   const musicFile = music ? folder.assets.files[music.id]?.path : undefined;
   const html = videoDocument({
     brand: ctx.brand,
-    spec: ctx.spec,
+    spec: movingStills(ctx.spec, folder.assets.files),
     format: render.format,
     assets: folder.assets,
     voice: voiceClips,

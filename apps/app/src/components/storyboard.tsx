@@ -1,6 +1,7 @@
 "use client";
 
 import { type CreationSpec, estimateSpecUsd, getTemplate } from "@openpromo/shared";
+import type { ReactNode } from "react";
 import { Clapperboard, Mic, MessageSquareQuote, Type } from "lucide-react";
 import { Button } from "./ui";
 
@@ -10,7 +11,7 @@ const seconds = (ms: number) => `${Math.round(ms / 100) / 10}s`;
  * The script, read like a storyboard, before anything is paid for: each shot's picture and action,
  * what is said, the words on screen and how long it lasts. Approving it starts production.
  */
-export function Storyboard({ spec, onApprove, approving, disabled }: { spec: CreationSpec; onApprove: () => void; approving: boolean; disabled?: boolean }) {
+export function Storyboard({ spec, quality, onApprove, approving, disabled }: { spec: CreationSpec; quality: ReactNode; onApprove: () => void; approving: boolean; disabled?: boolean }) {
   const template = spec.templateId ? getTemplate(spec.templateId) : undefined;
   const usd = estimateSpecUsd(spec);
   const total = spec.scenes.reduce((sum, s) => sum + s.durationMs, 0);
@@ -76,9 +77,12 @@ export function Storyboard({ spec, onApprove, approving, disabled }: { spec: Cre
           {template ? `${template.name} · ` : ""}
           {spec.scenes.length} shots · about {seconds(total)} · making it costs about ${usd.toFixed(2)}
         </p>
-        <Button variant="primary" onClick={onApprove} loading={approving} disabled={disabled}>
-          Approve and make it
-        </Button>
+        <div className="flex items-center gap-2">
+          {quality}
+          <Button variant="primary" onClick={onApprove} loading={approving} disabled={disabled}>
+            Approve and make it
+          </Button>
+        </div>
       </div>
     </div>
   );

@@ -221,6 +221,44 @@ describe("ideas and creations", () => {
     expect(chat.creation.id).toBe(creation.id);
   });
 
+  it("drafts a video from stills, then makes the clips in another quality and reuses them", { timeout: 300_000 }, async () => {
+    const { api, project } = await brandedProject();
+    const reel = await api.ok("POST", `/projects/${project.id}/creations`, { type: "reel", brief: "Bread", allowGenerated: false });
+    const spec = structuredClone(reel.spec);
+    spec.audio = { voice: { ...spec.audio.voice, enabled: false }, music: { ...spec.audio.music, prompt: "", assetId: null } };
+    const clip = (prompt: string, keyframe: string | null) => ({ assetId: null, generate: { kind: "video", prompt, keyframe, model: null } });
+    spec.scenes = ["A loaf on a board", null].map((keyframe, i) => ({ ...spec.scenes[0], id: `s${i + 1}`, layout: "full", durationMs: 1000, narration: "", background: null, media: clip(`${reel.id} steam rises ${i}`, keyframe) }));
+    await api.ok("PUT", `/creations/${reel.id}`, { spec });
+    const render = async (mediaQuality?: string) => {
+      const from = harness.fake.requests.length;
+      await api.ok("POST", `/creations/${reel.id}/renders`, { quality: "draft", mediaQuality });
+      await runQueued("render.run");
+      const after = await api.ok("GET", `/creations/${reel.id}`);
+      expect(after.renders[0].status, after.renders[0].error).toBe("done");
+      const bought = harness.fake.requests.slice(from).filter((r) => r.path === "/v1/media/queue").map((r) => r.body as { model: string; options: Record<string, unknown> });
+      const kinds = await Promise.all(after.spec.scenes.map(async (s: any) => (await dataDb.select().from(schema.assets).where(eq(schema.assets.id, s.media.assetId)))[0]!.kind));
+      return { bought, kinds, spec: after.spec };
+    };
+
+    const draft = await render("draft");
+    expect(draft.kinds).toEqual(["image", "image"]);
+    expect(draft.bought.map((b) => b.model)).toEqual(Array(2).fill("black-forest-labs/flux.2-klein-4b"));
+    expect(draft.spec).toMatchObject({ mediaQuality: "draft", scenes: [{ media: { motion: "none", made: { kind: "video" } } }, { media: { made: { kind: "video", sourceAssetId: null } } }] });
+
+    const standard = await render("standard");
+    expect(standard.kinds).toEqual(["video", "video"]);
+    const clips = standard.bought.filter((b) => b.model === "google/veo-3-lite");
+    expect(clips).toHaveLength(2);
+    for (const c of clips) expect(c.options).toMatchObject({ resolution: "720p", generateAudio: false });
+
+    // Going back and forth pays for nothing twice, and leaving it out keeps the last one.
+    expect((await render("draft")).bought).toEqual([]);
+    expect((await render()).spec.mediaQuality).toBe("draft");
+    const again = await render("standard");
+    expect(again.bought).toEqual([]);
+    expect(again.kinds).toEqual(["video", "video"]);
+  });
+
   /** A carousel whose slides each need an AI backdrop. */
   async function pictureCarousel(slides: number) {
     const user = await brandedProject();

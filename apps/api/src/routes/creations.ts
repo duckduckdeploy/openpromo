@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, getTemplate, IDEA_GOALS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, getTemplate, IDEA_GOALS, inQuality, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
 import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -353,11 +353,22 @@ export async function creationRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const { creation, project } = await requireCreation(user.id, request.params.creationId);
     const brand = readyBrand(project);
-    const input = parse(z.object({ format: z.enum(FORMATS).optional(), quality: z.enum(["draft", "final"]).default("final") }), request.body ?? {});
+    const input = parse(
+      z.object({
+        format: z.enum(FORMATS).optional(),
+        /** How carefully the file is encoded. */
+        quality: z.enum(["draft", "final"]).default("final"),
+        /** What the AI media is made in. Another one than last time makes all of it again. */
+        mediaQuality: z.enum(MEDIA_QUALITY_KEYS).optional(),
+      }),
+      request.body ?? {},
+    );
     const format = input.format ?? creation.format;
     if (!(CREATION_TYPES[creation.type].formats as readonly string[]).includes(format)) throw badRequest(`This ${creation.type} cannot be ${format}.`);
     // Checked again here: the saved checks may predate a brand edit or a change in the rules.
-    const checks = checkCreation({ type: creation.type, spec: creationSpec.parse(creation.spec), brand, pages: await pageTexts(project.id), caption: creation.caption });
+    const saved = creationSpec.parse(creation.spec);
+    const spec = input.mediaQuality ? inQuality(saved, input.mediaQuality) : saved;
+    const checks = checkCreation({ type: creation.type, spec, brand, pages: await pageTexts(project.id), caption: creation.caption });
     await dataDb.update(schema.creations).set({ checks }).where(eq(schema.creations.id, creation.id));
     const errors = checks.filter((c) => c.level === "error");
     if (errors.length) throw badRequest(`Fix these first: ${errors.map((e) => e.message).join(" ")}`, { checks: errors });
@@ -365,6 +376,10 @@ export async function creationRoutes(app: FastifyInstance) {
     if (active) throw conflict("This creation is already rendering.");
     // Spend happens in the job; a key is needed before queuing anything.
     await getHybridApi({ userId: user.id, projectId: project.id, feature: "render", freeOnly: true });
+    if (spec !== saved) {
+      const [switched] = await dataDb.update(schema.creations).set({ spec, revision: nextRevision }).where(unchanged(creation)).returning({ id: schema.creations.id });
+      if (!switched) throw await editRefused(creation.id);
+    }
     const [render] = await dataDb
       .insert(schema.renders)
       .values({ projectId: project.id, creationId: creation.id, format, quality: input.quality })

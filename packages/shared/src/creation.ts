@@ -16,6 +16,10 @@ const partId = z.string().regex(/^[A-Za-z0-9_-]{1,40}$/, "use letters, digits, -
 /** Colours are written into the page's stylesheet: six-digit hex only. */
 const hexColor = z.string().regex(/^#[0-9a-f]{6}$/i, 'use a hex colour like "#1d4ed8"');
 
+/** How much to spend on AI pictures, clips and voice. What each level uses is in quality.ts. */
+export const MEDIA_QUALITY_KEYS = ["draft", "standard", "best"] as const;
+export type MediaQuality = (typeof MEDIA_QUALITY_KEYS)[number];
+
 /** How a picture or clip is (or was) made. */
 const generateSpec = z.object({
       kind: z.enum(["image", "video"]),
@@ -143,6 +147,8 @@ export const creationSpec = z.object({
   /** The gallery template this was written from (templates/). */
   templateId: z.string().max(60).nullable().default(null),
   cast: z.array(castMember).max(4).default([]),
+  /** What the AI media was, or will be, made in. Changed when rendering (POST …/renders). */
+  mediaQuality: z.enum(MEDIA_QUALITY_KEYS).default("standard"),
   /** Visual style the scenes are drawn in (templates in @openpromo/render). */
   style: z.string().max(40).default("clean"),
   /** Optional colour overrides on top of the brand's. */

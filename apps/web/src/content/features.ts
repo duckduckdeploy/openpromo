@@ -80,7 +80,7 @@ export const PRICES = {
   aiPicture: '$0.04 – $0.20',
   voice: 'about $0.01',
   music: '$0.08',
-  clip: 'about $0.11',
+  clip: '$0.06 – $0.11',
   reel: '$0.15 – $0.50',
 } as const;
 
