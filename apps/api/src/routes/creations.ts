@@ -10,6 +10,7 @@ import { requireProject, requireUser } from "../lib/context";
 import { AppError, badRequest, conflict, isUniqueViolation, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { env } from "../env";
 import { getHybridApi } from "../lib/hybridapi";
+import { approvalsOf } from "../services/approvals";
 import { backfillRecipes, chatEdit } from "../services/chat-editor";
 import { writeFromTemplate } from "../services/template-writer";
 import { writeCreation, writeIdeas, type AssetSummary } from "../services/writer";
@@ -227,7 +228,8 @@ export async function creationRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const { creation } = await requireCreation(user.id, request.params.creationId);
     const renders = await dataDb.select().from(schema.renders).where(eq(schema.renders.creationId, creation.id)).orderBy(desc(schema.renders.createdAt)).limit(20);
-    return { ok: true, data: { ...creation, renders } };
+    const approval = (await approvalsOf([creation.id])).get(creation.id) ?? null;
+    return { ok: true, data: { ...creation, renders, approval } };
   });
 
   // Edits by chat: "make it blue", "the owl should wear a red scarf". The model turns the message

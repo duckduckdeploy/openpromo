@@ -1,12 +1,13 @@
 import { createReadStream } from "node:fs";
 import { Readable } from "node:stream";
-import { CREATION_TYPES } from "@openpromo/shared";
+import { CREATION_TYPES, type MediaFormat } from "@openpromo/shared";
 import { Zip, ZipPassThrough } from "fflate";
 import { and, asc, desc, eq, gte, inArray, lte, sql, type SQL } from "drizzle-orm";
 import { dataDb, schema } from "../db";
 import { badRequest } from "../lib/errors";
 import { localFile, type Asset } from "../lib/media-store";
 import { publicUrl } from "../lib/object-storage";
+import { versionOf } from "./approvals";
 
 /** The zip format without extensions ends at 4 GB. */
 const MAX_BYTES = 3.5e9;
@@ -23,7 +24,10 @@ export type ExportPost = {
   caption: string;
   state: ExportState;
   folder: string;
-  files: { name: string; asset: Asset }[];
+  /** The scenes and caption as they are now (services/approvals.ts). */
+  version: string;
+  /** `part`: goes with another file (a thumbnail, captions). */
+  files: { name: string; asset: Asset; format: MediaFormat; part: boolean; posterId: string | null }[];
 };
 
 /** A name every system can store: no path characters, no trailing dots, not too long. */
@@ -48,10 +52,12 @@ async function exportPosts(where: SQL | undefined): Promise<ExportPost[]> {
       date: creations.plannedFor,
       title: creations.title,
       type: creations.type,
+      format: creations.format,
       caption: creations.caption,
       status: creations.status,
       channel: ideas.channel,
       specHash: sql<string>`md5(${creations.spec}::text)`,
+      version: versionOf,
     })
     .from(creations)
     .leftJoin(ideas, eq(ideas.id, creations.ideaId))
@@ -67,8 +73,9 @@ async function exportPosts(where: SQL | undefined): Promise<ExportPost[]> {
   const files = new Map((fileIds.length ? await dataDb.select().from(assets).where(inArray(assets.id, fileIds)) : []).map((a) => [a.id, a]));
 
   const folders = new Set<string>();
-  return rows.map(({ status, specHash, ...row }) => {
-    const all = done.filter((r) => r.creationId === row.id);
+  return rows.map(({ status, specHash, format: own, ...row }) => {
+    // The size it was written for comes first.
+    const all = done.filter((r) => r.creationId === row.id).sort((a, b) => Number(b.format === own) - Number(a.format === own));
     // Renders from before the hash was kept count while nothing was edited since.
     const current = all.filter((r) => (r.specHash ? r.specHash === specHash : status === "done"));
     const base = safeName(row.date ? `${row.date} ${row.title}` : row.title);
@@ -77,15 +84,16 @@ async function exportPosts(where: SQL | undefined): Promise<ExportPost[]> {
     folders.add(folder.toLowerCase());
 
     const named: ExportPost["files"] = [];
-    const add = (id: string | null, name: string) => {
-      const asset = id ? files.get(id) : undefined;
-      if (asset) named.push({ name: `${name}.${asset.path.split(".").pop()}`, asset });
-    };
     for (const render of current) {
+      const { format, posterAssetId } = render;
+      const add = (id: string | null, name: string, part = false) => {
+        const asset = id ? files.get(id) : undefined;
+        if (asset) named.push({ name: `${name}.${asset.path.split(".").pop()}`, asset, format, part, posterId: posterAssetId !== id ? posterAssetId : null });
+      };
       const slides = render.outputAssetIds.filter((id) => files.get(id)?.kind !== "document");
       for (const id of render.outputAssetIds) add(id, slides.length > 1 && slides.includes(id) ? `${render.format}-${slides.indexOf(id) + 1}` : render.format);
-      if (render.posterAssetId && !render.outputAssetIds.includes(render.posterAssetId)) add(render.posterAssetId, `${render.format}-thumbnail`);
-      add(render.captionsAssetId, `${render.format}-captions`);
+      if (render.posterAssetId && !render.outputAssetIds.includes(render.posterAssetId)) add(render.posterAssetId, `${render.format}-thumbnail`, true);
+      add(render.captionsAssetId, `${render.format}-captions`, true);
     }
     return { ...row, state: named.length ? "ready" : all.length ? "changed after rendering" : "not rendered", folder, files: named };
   });
@@ -94,7 +102,7 @@ async function exportPosts(where: SQL | undefined): Promise<ExportPost[]> {
 export const plannedPosts = (projectId: string, from: string, to: string) =>
   exportPosts(and(eq(schema.creations.projectId, projectId), gte(schema.creations.plannedFor, from), lte(schema.creations.plannedFor, to)));
 
-export const onePost = (creationId: string) => exportPosts(eq(schema.creations.id, creationId));
+export const postsById = (creationIds: string[]) => exportPosts(inArray(schema.creations.id, creationIds));
 
 /** A cell for a spreadsheet. One that would be read as a formula starts with a space instead. */
 export function csvCell(value: string): string {

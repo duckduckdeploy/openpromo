@@ -79,6 +79,8 @@ export const MCP_TOOLS: McpTool[] = [
   { name: 'get_render', group: 'Creations and renders', does: 'A render’s status and progress, and when done its output, thumbnail and caption file ids.', cost: 'Free' },
   { name: 'get_calendar', group: 'Calendar', does: 'What is planned to be posted between two days: creations, and ideas not made yet.', cost: 'Free' },
   { name: 'plan_post', group: 'Calendar', does: 'Put an idea or a creation on a day, move it, or take it off the calendar.', cost: 'Free' },
+  { name: 'request_approval', group: 'Calendar', does: 'Make a private page where a client approves posts or asks for changes, without an account.', cost: 'Free' },
+  { name: 'get_approvals', group: 'Calendar', does: 'The client’s answers: waiting, approved, or changes with a comment.', cost: 'Free' },
   { name: 'export_posts', group: 'Calendar', does: 'The finished posts of some days as one zip, with captions and a CSV for scheduling tools.', cost: 'Free' },
   {
     name: 'list_assets',

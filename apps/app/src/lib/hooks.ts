@@ -114,6 +114,12 @@ export type Creation = {
   updatedAt: string;
 };
 
+export type CreationDetail = Creation & {
+  renders: Render[];
+  /** What the client said, when the creation is on an approval page. */
+  approval: { status: ApprovalStatus; comment: string; reviewer: string; decidedAt: string | null } | null;
+};
+
 export type CreationListItem = Creation & {
   latestRender: { id: string; status: Render["status"]; progress: number; posterAssetId: string | null; outputAssetIds: string[]; format: MediaFormat } | null;
 };
@@ -154,9 +160,23 @@ export const useCreations = (projectId: string, types?: CreationType[]) =>
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === "rendering") ? 3000 : false),
   });
 
+export type ApprovalStatus = "waiting" | "approved" | "changes";
+
+/** A page where the client answers, with what they said about each post. */
+export type ApprovalLink = {
+  id: string;
+  title: string;
+  url: string;
+  expiresAt: string;
+  createdAt: string;
+  posts: { creationId: string; title: string; date: string | null; status: ApprovalStatus; comment: string; reviewer: string; decidedAt: string | null }[];
+};
+
+export const useApprovals = (projectId: string) => useQuery({ queryKey: ["approvals", projectId], queryFn: () => api<ApprovalLink[]>(`/projects/${projectId}/approvals`) });
+
 /** A post on the calendar: a creation, or an idea nothing has been made from yet. */
 export type CalendarEntry = { id: string; title: string; type: CreationType; channel: string | null; plannedFor: string } & (
-  | { kind: "creation"; status: CreationStatus; format: MediaFormat; caption: string; posterAssetId: string | null }
+  | { kind: "creation"; status: CreationStatus; format: MediaFormat; caption: string; posterAssetId: string | null; approval: ApprovalStatus | null }
   | { kind: "idea" }
 );
 
@@ -172,6 +192,6 @@ export const useCalendar = (projectId: string, from: string, to: string) =>
 export const useCreation = (creationId: string) =>
   useQuery({
     queryKey: ["creation", creationId],
-    queryFn: () => api<Creation & { renders: Render[] }>(`/creations/${creationId}`),
+    queryFn: () => api<CreationDetail>(`/creations/${creationId}`),
     refetchInterval: (query) => (query.state.data?.renders.some((r) => r.status === "queued" || r.status === "running") ? 2500 : false),
   });

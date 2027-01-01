@@ -278,6 +278,41 @@ export const creationsRelations = relations(creations, ({ one, many }) => ({
   renders: many(renders),
 }));
 
+// ── Client approval: a page without an account, and the client's answer to each post ──
+export const approvalLinks = pgTable(
+  "approval_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("approval_links_project_idx").on(t.projectId, t.createdAt)],
+);
+
+export const approvalItems = pgTable(
+  "approval_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    linkId: uuid("link_id")
+      .notNull()
+      .references(() => approvalLinks.id, { onDelete: "cascade" }),
+    creationId: uuid("creation_id")
+      .notNull()
+      .references(() => creations.id, { onDelete: "cascade" }),
+    status: text("status").$type<"waiting" | "approved" | "changes">().notNull().default("waiting"),
+    comment: text("comment").notNull().default(""),
+    reviewer: text("reviewer").notNull().default(""),
+    // The scenes and caption the answer was given on (services/approvals.ts).
+    version: text("version"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("approval_items_link_idx").on(t.linkId, t.creationId), index("approval_items_creation_idx").on(t.creationId)],
+);
+
 export const rendersRelations = relations(renders, ({ one }) => ({
   creation: one(creations, { fields: [renders.creationId], references: [creations.id] }),
 }));

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { dataDb, schema } from "../db";
 import { requireProject, requireUser } from "../lib/context";
 import { parse } from "../lib/errors";
+import { approvalsOf } from "../services/approvals";
 import { plannedDay } from "./creations";
 
 const MAX_DAYS = 400;
@@ -40,7 +41,7 @@ export async function calendarRoutes(app: FastifyInstance) {
 
     const ids = made.map((c) => c.id);
     const ideaIds = made.map((c) => c.ideaId).filter((id): id is string => Boolean(id));
-    const [done, sources] = await Promise.all([
+    const [done, sources, approvals] = await Promise.all([
       ids.length
         ? dataDb
             .selectDistinctOn([renders.creationId], { creationId: renders.creationId, posterAssetId: renders.posterAssetId, outputAssetIds: renders.outputAssetIds })
@@ -51,13 +52,14 @@ export async function calendarRoutes(app: FastifyInstance) {
             .orderBy(renders.creationId, desc(eq(renders.format, creations.format)), desc(renders.createdAt))
         : [],
       ideaIds.length ? dataDb.select({ id: ideas.id, channel: ideas.channel }).from(ideas).where(inArray(ideas.id, ideaIds)) : [],
+      approvalsOf(ids),
     ]);
     const posters = new Map(done.map((r) => [r.creationId, r.posterAssetId ?? r.outputAssetIds[0] ?? null]));
     const channels = new Map(sources.map((i) => [i.id, i.channel]));
     return {
       ok: true,
       data: [
-        ...made.map(({ ideaId, ...c }) => ({ kind: "creation" as const, ...c, channel: (ideaId && channels.get(ideaId)) || null, posterAssetId: posters.get(c.id) ?? null })),
+        ...made.map(({ ideaId, ...c }) => ({ kind: "creation" as const, ...c, channel: (ideaId && channels.get(ideaId)) || null, posterAssetId: posters.get(c.id) ?? null, approval: approvals.get(c.id)?.status ?? null })),
         ...open.map((i) => ({ kind: "idea" as const, ...i })),
       ].sort((a, b) => a.plannedFor!.localeCompare(b.plannedFor!)),
     };

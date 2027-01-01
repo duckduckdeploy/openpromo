@@ -22,6 +22,7 @@ import { ArrowDown, ArrowUp, ChevronLeft, CircleAlert, Copy, Download, Plus, Pla
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ApprovalBadge, ApprovalCreated, useAskApproval } from "@/components/approvals";
 import { ChatPanel } from "@/components/chat-panel";
 import { MediaPicker } from "@/components/media-picker";
 import { ProductionBoard } from "@/components/production-board";
@@ -29,7 +30,7 @@ import { Storyboard } from "@/components/storyboard";
 import { CreationStatusBadge, FormatFrame, formatDuration, ProgressBar } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError, dateTime } from "@/lib/api";
-import { assetUrl, type Creation, type Render, useCreation } from "@/lib/hooks";
+import { assetUrl, type Creation, type CreationDetail, type Render, useCreation } from "@/lib/hooks";
 
 const LAYOUT_LABELS: Record<(typeof SCENE_LAYOUTS)[number], string> = {
   hero: "Hero",
@@ -169,6 +170,8 @@ export default function CreationEditor() {
   const [renderFormat, setRenderFormat] = useState<MediaFormat | "all" | null>(null);
   const [renderQuality, setRenderQuality] = useState<MediaQuality | null>(null);
   const [chatting, setChatting] = useState(false);
+  const [chatDraft, setChatDraft] = useState<string>();
+  const ask = useAskApproval(projectId);
   /** The server copy the editor holds, by revision. */
   const loaded = useRef<{ id: string; revision: number } | null>(null);
   /** The latest edit that is not saved yet. */
@@ -196,7 +199,7 @@ export default function CreationEditor() {
     mutationFn: (body: { spec: CreationSpec; title: string; caption: string; revision?: number }) => api<Creation>(`/creations/${creationId}`, { method: "PUT", body }),
     onSuccess: (updated) => {
       loaded.current = { id: updated.id, revision: updated.revision };
-      queryClient.setQueryData(["creation", creationId], (old: (Creation & { renders: Render[] }) | undefined) => (old ? { ...old, ...updated } : old));
+      queryClient.setQueryData(["creation", creationId], (old: CreationDetail | undefined) => (old ? { ...old, ...updated } : old));
       setVersion((v) => v + 1);
     },
   });
@@ -317,6 +320,7 @@ export default function CreationEditor() {
           />
           <Badge tone="accent">{type.label}</Badge>
           <CreationStatusBadge status={c.status} />
+          {c.approval && <ApprovalBadge status={c.approval.status} />}
           {save.isPending && <span className="text-xs text-faint">Saving…</span>}
         </div>
         <div className="flex items-center gap-2">
@@ -453,17 +457,33 @@ export default function CreationEditor() {
               ))}
             </div>
           )}
+          {c.approval?.comment && (
+            <Card className="flex flex-wrap items-center gap-3 p-4">
+              <p className="min-w-0 flex-1 text-[13px]">
+                <span className="font-semibold">{c.approval.reviewer}:</span> “{c.approval.comment}”
+              </p>
+              {c.approval.status === "changes" && (
+                <Button size="sm" disabled={locked} onClick={() => setChatDraft(c.approval!.comment)}>
+                  Use in chat
+                </Button>
+              )}
+            </Card>
+          )}
+          {ask.data && <ApprovalCreated created={ask.data} />}
+          {ask.error && <ErrorNote error={ask.error} />}
           <Card>
             <CardHeader title="Change it by chat" description="Say what to change. Only the parts it touches are made again." />
             <div className="p-4">
               <ChatPanel
+                key={chatDraft}
+                draft={chatDraft}
                 creationId={c.id}
                 disabled={busy || render.isPending}
                 beforeSend={flush}
                 onSending={setChatting}
                 onApplied={(updated) => {
                   load(updated);
-                  queryClient.setQueryData(["creation", creationId], (old: (Creation & { renders: Render[] }) | undefined) => (old ? { ...old, ...updated } : old));
+                  queryClient.setQueryData(["creation", creationId], (old: CreationDetail | undefined) => (old ? { ...old, ...updated } : old));
                 }}
               />
             </div>
@@ -480,9 +500,14 @@ export default function CreationEditor() {
             <CardHeader title="Renders" description={isVideo ? "Each render makes any missing pictures, voice and music first; those are reused next time." : undefined}
               action={
                 c.status === "done" && (
+                  <div className="flex flex-wrap gap-2">
+                  <Button size="sm" loading={ask.isPending} onClick={() => ask.mutate({ creationIds: [c.id], title: c.title })}>
+                    Ask for approval
+                  </Button>
                   <a href={`/api/creations/${c.id}/export.zip`} className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-1 text-xs hover:border-edge">
                     <Download className="size-3.5" aria-hidden /> All files (.zip)
                   </a>
+                  </div>
                 )
               }
             />

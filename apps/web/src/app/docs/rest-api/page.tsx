@@ -272,6 +272,15 @@ export default function RestApiPage() {
           ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
+          [
+            'POST /api/projects/:id/approvals',
+            <span key="ap">
+              Make a page where a client approves posts without an account. Body: {code('{ "creationIds"? , "from"?, "to"?, "title"?, "days"? }')}. Answers with the
+              link and any posts left out because they are not rendered.
+            </span>,
+          ],
+          ['GET /api/projects/:id/approvals', 'Approval pages with the client’s answer to each post. An edit after the answer makes it waiting again.'],
+          ['DELETE /api/approvals/:id', 'Close an approval page. Its answers are deleted too.'],
           ['DELETE /api/creations/:id', 'Delete the creation.'],
           [
             'GET /api/creations/:id/preview',
