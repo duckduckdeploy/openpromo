@@ -55,6 +55,9 @@ const normaliseFigure = (s: string) =>
 /** Whole figures only: "$9" is not backed by a page that says "$99". */
 const figuresIn = (text: string) => (text.match(FIGURE) ?? []).map((raw) => ({ raw: raw.trim(), figure: normaliseFigure(raw) }));
 
+/** A quote's words, whatever its punctuation, case and spacing. */
+const words = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+
 /** The lettering a designed poster asks the model to draw. It is in the prompt, not in the scene's text. */
 const drawnText = (scene: Scene) =>
   [scene.media, scene.background]
@@ -69,6 +72,7 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
   const isVideo = CREATION_TYPES[input.type].video;
   const pointIds = new Set(brand.positioning.points.map((p) => p.id));
   const source = new Set(figuresIn(groundingText(brand, input.pages)).map((f) => f.figure));
+  const said = input.pages?.length ? ` ${words([...input.pages, ...brand.positioning.points.map((p) => p.source?.quote ?? "")].join(" "))} ` : null;
   const avoid = [...GENERIC_PHRASES, ...brand.voice.avoid.map((w) => w.toLowerCase())];
 
   /** Generic wording and figures the site does not back, in anything a viewer reads or hears. */
@@ -99,6 +103,10 @@ export function checkCreation(input: { type: CreationType; spec: CreationSpec; b
     }
     if (scene.layout === "list" && scene.text.bullets.length < 2) {
       checks.push({ id: "list-short", level: "warning", message: `${label} is a list with fewer than two points.`, target });
+    }
+
+    if (said !== null && scene.layout === "quote" && words(scene.text.headline) && !said.includes(` ${words(scene.text.headline)} `)) {
+      checks.push({ id: "quote-unverified", level: "warning", message: `${label} quotes words that are not on the website or in the saved reviews. Only quote what a customer really said.`, target });
     }
 
     checkClaims(label, `${visible} ${scene.narration} ${scene.dialogue} ${drawnText(scene)}`, target);

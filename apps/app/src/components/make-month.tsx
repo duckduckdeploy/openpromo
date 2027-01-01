@@ -154,7 +154,7 @@ export function RenderMonth({ projectId, from, to, onClose }: Range) {
           <p className="min-w-60 flex-1 text-[13px]" role="status">
             {count ? `${count} planned ${count === 1 ? "creation has" : "creations have"} no current render. ${quote.data?.usd ? `Making the files costs about ${usd(quote.data.usd)}.` : "Making the files costs nothing: there are no AI pictures, clips or voices to make."}` : "Every creation planned this month is rendered. Ideas have to be made first."}
           </p>
-          <div className="w-44">
+          <div className="w-56">
           <Select value={quality} onChange={(e) => setQuality(e.target.value as MediaQuality | "")} aria-label="Quality of AI pictures and clips" title={quality ? MEDIA_QUALITY[quality].description : undefined}>
             <option value="">Quality as set in each</option>
             {MEDIA_QUALITY_KEYS.map((q) => (

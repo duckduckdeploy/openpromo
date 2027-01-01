@@ -50,6 +50,8 @@ export const projects = pgTable(
     context: jsonb("context").$type<Record<string, unknown>>().notNull().default({}),
     // The most this project may spend in a month, within the account's own limit. Null: no limit of its own.
     monthlyBudgetUsd: doublePrecision("monthly_budget_usd"),
+    // The business on Google Maps, once the user has pointed it out.
+    googlePlace: jsonb("google_place").$type<{ id: string; name: string; rating: number | null; total: number | null; readAt: string } | null>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -71,6 +73,26 @@ export const brandPages = pgTable(
     fetchedAt: createdAt(),
   },
   (t) => [index("brand_pages_project_idx").on(t.projectId)],
+);
+
+/** Good Google reviews, for posts that quote them. */
+export const reviews = pgTable(
+  "reviews",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // Google's id of the review.
+    sourceId: text("source_id").notNull(),
+    rating: integer("rating").notNull(),
+    text: text("text").notNull(),
+    // First name and initial only.
+    author: text("author").notNull(),
+    url: text("url"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("reviews_source_idx").on(t.projectId, t.sourceId)],
 );
 
 // ── Assets: every file a project has ───────────────────────────────────────

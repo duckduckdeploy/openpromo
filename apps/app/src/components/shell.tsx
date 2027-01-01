@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Clapperboard, ChevronLeft, Film, FolderKanban, Images, KeyRound, Lightbulb, LogOut, Menu, Palette, Search, Settings, Shapes, X } from "lucide-react";
+import { CalendarDays, Clapperboard, ChevronLeft, Film, FolderKanban, Images, KeyRound, Lightbulb, LogOut, Menu, Palette, Search, Settings, Shapes, Star, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
@@ -16,6 +16,7 @@ import { cx, Spinner } from "./ui";
 const projectNav = [
   { href: "", label: "Brand", icon: Palette },
   { href: "/ideas", label: "Ideas", icon: Lightbulb },
+  { href: "/reviews", label: "Reviews", icon: Star },
   { href: "/calendar", label: "Calendar", icon: CalendarDays },
   { href: "/images", label: "Images", icon: Images },
   { href: "/reels", label: "Reels", icon: Clapperboard },

@@ -241,6 +241,35 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
   );
   tool(
+    "list_reviews",
+    "The project's saved Google reviews (4 and 5 stars, with words), each with the part that fits on screen. Empty until refresh_reviews has run. Free.",
+    { project_id: projectId },
+    async (a) => rest("GET", `/projects/${await resolveProject(a.project_id)}/reviews`),
+    true,
+  );
+  tool(
+    "find_business",
+    "Find the project's business on Google Maps, to read its reviews. Ask the user which result is theirs; same_website marks one whose website matches the project. About $0.07.",
+    { project_id: projectId, query: z.string().max(200).optional().describe("Name and town; the brand's name if left out") },
+    async (a) => rest("POST", `/projects/${await resolveProject(a.project_id)}/reviews/find`, { query: a.query }),
+  );
+  tool(
+    "refresh_reviews",
+    "Read the business's best Google reviews. Give place_id from find_business the first time. About $0.02.",
+    { project_id: projectId, place_id: z.string().optional() },
+    async (a) => rest("POST", `/projects/${await resolveProject(a.project_id)}/reviews/refresh`, { placeId: a.place_id }),
+  );
+  tool(
+    "create_review_post",
+    "Make an image (one review), carousel or reel (up to 5) that quotes reviews word for word. Nothing is written by AI, so it is free; rendering a reel pays for its voice and music.",
+    {
+      project_id: projectId,
+      type: z.enum(["image", "carousel", "reel"]),
+      reviews: z.array(z.object({ id: z.string().describe("From list_reviews"), quote: z.string().max(160).optional().describe("Another part of the review, word for word") })).min(1).max(5),
+    },
+    async (a) => pick((await rest("POST", `/projects/${await resolveProject(a.project_id)}/reviews/post`, { type: a.type, reviews: a.reviews })) as Json, ["id", "type", "title", "caption", "checks", "status"]),
+  );
+  tool(
     "make_month",
     "Fill the free posting days between two days with drafts: an idea and a written creation for each, in the background. Without max_usd it only answers with the number of posts and the price (usd is usual, maxUsd the most), and how far the newest run is. Show the price, get a yes, then call it again with max_usd: nothing is started that could go over it. Follow it by calling this without max_usd. Nothing is rendered yet. About $0.06–0.10 a post.",
     { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD"), per_week: z.number().int().min(1).max(7).optional().describe("Posts a week; 3 if left out"), types: z.array(z.enum(TYPES)).optional().describe("Only these kinds of post"), channel: z.string().optional(), notes: z.string().max(2000).optional().describe("Campaigns, offers or dates to use"), max_usd: z.number().positive().optional().describe("The most the user approved for writing") },

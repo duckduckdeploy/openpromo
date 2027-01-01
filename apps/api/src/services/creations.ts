@@ -48,10 +48,11 @@ export async function assetSummaries(projectId: string): Promise<AssetSummary[]>
   }));
 }
 
-/** The text of the pages the brand was read from, for grounding checks. */
+/** The text of the pages the brand was read from, and of its Google reviews, for grounding checks. */
 export async function pageTexts(projectId: string): Promise<string[]> {
   const rows = await dataDb.select({ markdown: schema.brandPages.markdown }).from(schema.brandPages).where(eq(schema.brandPages.projectId, projectId));
-  return rows.map((r) => r.markdown);
+  const reviews = await dataDb.select({ rating: schema.reviews.rating, text: schema.reviews.text }).from(schema.reviews).where(eq(schema.reviews.projectId, projectId));
+  return [...rows.map((r) => r.markdown), ...reviews.map((r) => `${r.rating} stars. ${r.text}`)];
 }
 
 export type NewCreation = { type: CreationType; format?: MediaFormat; ideaId?: string; brief?: string; voice: boolean; allowGenerated: boolean; templateId?: string };

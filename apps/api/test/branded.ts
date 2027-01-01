@@ -35,3 +35,19 @@ export async function runQueued(name: string) {
   const job = [...harness.enqueued].reverse().find((j) => j.name === name)!;
   await harness.jobs.get(name)!(job.data, log);
 }
+
+/** A carousel whose slides each need an AI backdrop. */
+export async function pictureCarousel(slides: number) {
+  const user = await brandedProject();
+  const carousel = await user.api.ok("POST", `/projects/${user.project.id}/creations`, { type: "carousel", brief: "Bread", allowGenerated: false });
+  const spec = structuredClone(carousel.spec);
+  spec.scenes = Array.from({ length: slides }, (_, i) => ({
+    ...spec.scenes[0], id: `s${i + 1}`, layout: "statement", text: { ...spec.scenes[0].text, headline: `Slide ${i + 1}` }, media: null,
+    background: { assetId: null, generate: { kind: "image", prompt: `${carousel.id} backdrop ${i + 1}`, model: null } },
+  }));
+  await user.api.ok("PUT", `/creations/${carousel.id}`, { spec });
+  return { ...user, id: carousel.id as string };
+}
+
+/** How many AI pictures, clips and sounds were asked for so far. */
+export const submits = () => harness.fake.requests.filter((r) => r.path === "/v1/media/queue").length;

@@ -50,6 +50,10 @@ export const MCP_TOOLS: McpTool[] = [
     does: 'The template gallery: styles for every kind of post and video, with when to use each, its structure, typical price and an example.',
     cost: 'Free',
   },
+  { name: 'list_reviews', group: 'Ideas', does: 'Saved Google reviews, each with the part that fits on screen.', cost: 'Free' },
+  { name: 'find_business', group: 'Ideas', does: 'Find the business on Google Maps, to read its reviews.', cost: '$0.07' },
+  { name: 'refresh_reviews', group: 'Ideas', does: 'Read the best Google reviews of the business.', cost: 'About $0.02' },
+  { name: 'create_review_post', group: 'Creations and renders', does: 'An image, carousel or reel that quotes reviews word for word. Not written by AI.', cost: 'Free; rendering a reel pays for voice and music' },
   { name: 'list_creations', group: 'Creations and renders', does: 'Images, carousels, reels, promo videos and tutorials, with status and latest render.', cost: 'Free' },
   {
     name: 'create_creation',

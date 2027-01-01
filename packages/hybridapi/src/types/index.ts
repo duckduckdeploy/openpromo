@@ -1,10 +1,12 @@
 import type * as Ai from './ai';
+import type * as Maps from './maps';
 import type * as Media from './media';
 import type * as Scrape from './scrape';
 
 export type * from './ai';
 export type * from './scrape';
 export type * from './media';
+export type * from './maps';
 
 /** Every endpoint the client covers, keyed by path. */
 export interface EndpointMap {
@@ -17,6 +19,9 @@ export interface EndpointMap {
   '/v1/scrape/stealth': { params: Scrape.ScrapeStealthParams; data: Scrape.ScrapeJsData };
   '/v1/scrape/extract': { params: Media.ExtractParams; data: Media.ExtractData };
   '/v1/scrape/screenshot': { params: Media.ScreenshotParams; data: Media.ScreenshotData };
+
+  '/v1/maps/search': { params: Maps.MapsSearchParams; data: Maps.MapsSearchData };
+  '/v1/maps/reviews': { params: Maps.MapsReviewsParams; data: Maps.MapsReviewsData };
 
   '/v1/media/queue': { params: Media.MediaQueueParams; data: Media.MediaQueueData };
   /** GET /v1/media/status/{jobId}: free to poll; the completed status carries the charge. */

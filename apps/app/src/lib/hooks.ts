@@ -160,6 +160,12 @@ export const useCreations = (projectId: string, types?: CreationType[]) =>
     refetchInterval: (query) => (query.state.data?.some((c) => c.status === "rendering") ? 3000 : false),
   });
 
+export type Review = { id: string; rating: number; text: string; quote: string; author: string; url: string | null; reviewedAt: string | null };
+export type Reviews = { place: { id: string; name: string; rating: number | null; total: number | null; readAt: string } | null; reviews: Review[] };
+export type Place = { id: string; name: string; address: string; rating: number | null; reviews: number; url: string | null; sameWebsite: boolean };
+
+export const useReviews = (projectId: string) => useQuery({ queryKey: ["reviews", projectId], queryFn: () => api<Reviews>(`/projects/${projectId}/reviews`) });
+
 /** A run of "Make a month". */
 export type Plan = { id: string; status: "queued" | "running" | "done" | "stopped" | "failed"; total: number; written: number; spentUsd: number; maxUsd: number; error: string | null; createdAt: string };
 export type PlanEstimate = { days: string[]; posts: number; usd: number; maxUsd: number };
