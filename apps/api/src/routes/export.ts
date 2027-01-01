@@ -5,7 +5,7 @@ import { dataDb, schema } from "../db";
 import { isSignedExportRequest, signedExportUrl } from "../lib/asset-links";
 import { requireProject, requireUser } from "../lib/context";
 import { notFound, parse } from "../lib/errors";
-import { type ExportPost, exportZip, onePost, plannedPosts, safeName } from "../services/export";
+import { type ExportPost, exportZip, plannedPosts, postsById, safeName } from "../services/export";
 import { dayRange } from "./calendar";
 import { requireCreation } from "./creations";
 
@@ -49,6 +49,6 @@ export async function exportRoutes(app: FastifyInstance) {
   app.get<{ Params: { creationId: string } }>("/creations/:creationId/export.zip", async (request, reply) => {
     const user = await requireUser(request);
     const { creation } = await requireCreation(user.id, request.params.creationId);
-    return sendZip(reply, creation.title, await onePost(creation.id));
+    return sendZip(reply, creation.title, await postsById([creation.id]));
   });
 }

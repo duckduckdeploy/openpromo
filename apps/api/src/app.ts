@@ -8,6 +8,7 @@ import { toAppError } from "./lib/hybridapi";
 import { registerMcp } from "./mcp/server";
 import { accountRoutes } from "./routes/account";
 import { oauthPublicRoutes, oauthSessionRoutes } from "./routes/oauth";
+import { approvalRoutes } from "./routes/approvals";
 import { assetRoutes } from "./routes/assets";
 import { calendarRoutes } from "./routes/calendar";
 import { creationRoutes } from "./routes/creations";
@@ -103,6 +104,7 @@ export async function buildApp(): Promise<FastifyInstance> {
       await api.register(creationRoutes);
       await api.register(calendarRoutes);
       await api.register(exportRoutes);
+      await api.register(approvalRoutes);
       await api.register(oauthSessionRoutes);
     },
     { prefix: "/api" },

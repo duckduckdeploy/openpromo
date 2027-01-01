@@ -2,10 +2,11 @@
 
 import { CREATION_TYPES } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Download, Lightbulb, Wand2, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Download, Lightbulb, UserCheck, Wand2, X } from "lucide-react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { type DragEvent, useEffect, useState } from "react";
+import { ApprovalBadge, ApprovalCreated, ApprovalLinks, useAskApproval } from "@/components/approvals";
 import { CreationStatusBadge } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
 import { api } from "@/lib/api";
@@ -45,7 +46,7 @@ function PostChip({ post, poster, status, selected, onSelect }: { post: Post; po
         <span className="line-clamp-1 font-medium">{post.title}</span>
         <span className="block truncate text-[11px] text-muted">
           {CREATION_TYPES[post.type].label}
-          {post.kind === "idea" ? " idea" : status === "done" ? " · rendered" : ""}
+          {post.kind === "idea" ? " idea" : status}
         </span>
       </span>
     </button>
@@ -71,6 +72,7 @@ function SelectedPost({ post, projectId, entry, onMove, onClose }: { post: Post;
             <Badge tone="accent">{CREATION_TYPES[post.type].label}</Badge>
             {post.kind === "idea" ? <Badge>Idea</Badge> : entry?.kind === "creation" ? <CreationStatusBadge status={entry.status} /> : null}
             {entry?.channel && <Badge>{entry.channel}</Badge>}
+            {entry?.kind === "creation" && entry.approval && <ApprovalBadge status={entry.approval} />}
           </div>
           <p className="truncate font-display text-base font-semibold">{post.title}</p>
         </div>
@@ -114,6 +116,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
       await Promise.all(["calendar", post.kind === "idea" ? "ideas" : "creations"].map((key) => queryClient.invalidateQueries({ queryKey: [key, projectId] })));
     },
   });
+  const ask = useAskApproval(projectId);
   // Asked for first, so that posts left out of the zip are not missed.
   const exporting = useMutation({
     mutationFn: async (of: string) => {
@@ -162,7 +165,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
       key={post.id}
       post={post}
       poster={entry?.kind === "creation" ? entry.posterAssetId : null}
-      status={entry?.kind === "creation" ? entry.status : undefined}
+      status={entry?.kind !== "creation" ? undefined : entry.approval === "approved" ? " · approved" : entry.approval === "changes" ? " · changes asked" : entry.status === "done" ? " · rendered" : ""}
       selected={selected?.id === post.id}
       onSelect={() => setSelected(selected?.id === post.id ? null : post)}
     />
@@ -186,10 +189,14 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
             Today
           </Button>
         )}
-        <Button size="sm" className="ml-auto" loading={exporting.isPending} onClick={() => exporting.mutate(month)}>
+        <Button size="sm" className="ml-auto" loading={ask.isPending} onClick={() => ask.mutate({ from: `${month}-01`, to: lastDay(month) })}>
+          <UserCheck className="size-4" aria-hidden /> Ask for approval
+        </Button>
+        <Button size="sm" loading={exporting.isPending} onClick={() => exporting.mutate(month)}>
           <Download className="size-4" aria-hidden /> Export month
         </Button>
       </div>
+      {ask.data && <ApprovalCreated created={ask.data} />}
       {exported && (
         <p role="status" className="mb-4 text-[13px] text-muted">
           {exported.sent ? `Downloading ${exported.sent} ${exported.sent === 1 ? "post" : "posts"}, with captions and a CSV for scheduling tools.` : "No creation planned this month has a finished render yet."}
@@ -197,7 +204,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
         </p>
       )}
       {selected && <SelectedPost post={selected} projectId={projectId} entry={entries.find((e) => e.id === selected.id)} onMove={(date) => move.mutate({ post: selected, date })} onClose={() => setSelected(null)} />}
-      {(move.error ?? calendar.error ?? exporting.error) && <ErrorNote error={move.error ?? calendar.error ?? exporting.error} />}
+      {(move.error ?? calendar.error ?? exporting.error ?? ask.error) && <ErrorNote error={move.error ?? calendar.error ?? exporting.error ?? ask.error} />}
 
       <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_260px]">
         <div className="overflow-x-auto rounded-lg border border-line bg-surface shadow-card">
@@ -242,6 +249,7 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
           </Card>
         </div>
       </div>
+      <ApprovalLinks projectId={projectId} />
     </>
   );
 }
