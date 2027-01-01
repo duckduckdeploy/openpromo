@@ -511,20 +511,23 @@ async function withDrawSlot<T>(work: () => Promise<T>): Promise<T> {
 /** The spec changed: an editor that still holds the old one must reload it (see the PUT route). */
 const nextRevision = sql`${schema.creations.revision} + 1`;
 
-/** Runs a queued render to the end; failures are recorded on the render and the creation. */
-export async function runRender(renderId: string): Promise<void> {
+/**
+ * Runs a queued render to the end; failures are recorded on the render and the creation.
+ * Answers with the render of the next size, if more were asked for; the caller queues it.
+ */
+export async function runRender(renderId: string): Promise<string | null> {
   // Claimed in one step, so a render that is in the queue twice (after a restart) runs once.
   const [render] = await dataDb
     .update(schema.renders)
     .set({ status: "running", startedAt: new Date(), progress: 2 })
     .where(and(eq(schema.renders.id, renderId), eq(schema.renders.status, "queued")))
     .returning();
-  if (!render) return;
+  if (!render) return null;
   const [creation] = await dataDb.select().from(schema.creations).where(eq(schema.creations.id, render.creationId));
   const [project] = creation ? await dataDb.select().from(schema.projects).where(eq(schema.projects.id, creation.projectId)) : [];
   if (!creation || !project?.brand) {
     await dataDb.update(schema.renders).set({ status: "failed", error: "The brand profile is not ready.", finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
-    return;
+    return null;
   }
 
   await dataDb.update(schema.creations).set({ status: "rendering", error: null }).where(eq(schema.creations.id, creation.id));
@@ -553,13 +556,23 @@ export async function runRender(renderId: string): Promise<void> {
       }
     });
 
-    await dataDb
-      .update(schema.renders)
-      .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, finishedAt: new Date() })
-      .where(eq(schema.renders.id, renderId));
-    await dataDb.update(schema.creations).set({ status: "done" }).where(eq(schema.creations.id, creation.id));
+    // In one step, so nobody can edit or render the creation between two sizes.
+    return await dataDb.transaction(async (tx) => {
+      await tx
+        .update(schema.renders)
+        .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, finishedAt: new Date() })
+        .where(eq(schema.renders.id, renderId));
+      const [format, ...nextFormats] = render.nextFormats;
+      if (!format) {
+        await tx.update(schema.creations).set({ status: "done" }).where(eq(schema.creations.id, creation.id));
+        return null;
+      }
+      const [next] = await tx.insert(schema.renders).values({ projectId: project.id, creationId: creation.id, format, nextFormats, quality: render.quality }).returning({ id: schema.renders.id });
+      return next!.id;
+    });
   } catch (error) {
-    const message = errorMessage(error);
+    const left = render.nextFormats.map((f) => MEDIA_FORMATS[f].label).join(", ");
+    const message = `${errorMessage(error)}${left ? ` Not made because of this: ${left}.` : ""}`;
     await dataDb.update(schema.renders).set({ status: "failed", error: message, finishedAt: new Date() }).where(eq(schema.renders.id, renderId));
     await dataDb.update(schema.creations).set({ status: "failed", error: message, ...(ctx ? { spec: ctx.spec, revision: nextRevision } : {}) }).where(eq(schema.creations.id, creation.id));
     await rm(path.join(mediaRoot(), ".render", renderId), { recursive: true, force: true }).catch(() => {});

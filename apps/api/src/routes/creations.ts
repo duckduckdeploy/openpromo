@@ -374,6 +374,8 @@ export async function creationRoutes(app: FastifyInstance) {
     const input = parse(
       z.object({
         format: z.enum(FORMATS).optional(),
+        /** Several sizes, made one after the other from the same pictures, voice and music. */
+        formats: z.array(z.enum(FORMATS)).min(1).max(FORMATS.length).optional(),
         /** How carefully the file is encoded. */
         quality: z.enum(["draft", "final"]).default("final"),
         /** What the AI media is made in. Another one than last time makes all of it again. */
@@ -381,8 +383,11 @@ export async function creationRoutes(app: FastifyInstance) {
       }),
       request.body ?? {},
     );
-    const format = input.format ?? creation.format;
-    if (!(CREATION_TYPES[creation.type].formats as readonly string[]).includes(format)) throw badRequest(`This ${creation.type} cannot be ${format}.`);
+    if (input.format && input.formats) throw badRequest("Give format or formats, not both.");
+    const [format, ...nextFormats] = [...new Set(input.formats ?? [input.format ?? creation.format])];
+    for (const wanted of [format!, ...nextFormats]) {
+      if (!(CREATION_TYPES[creation.type].formats as readonly string[]).includes(wanted)) throw badRequest(`This ${creation.type} cannot be ${wanted}.`);
+    }
     // Checked again here: the saved checks may predate a brand edit or a change in the rules.
     const saved = creationSpec.parse(creation.spec);
     const spec = input.mediaQuality ? inQuality(saved, input.mediaQuality) : saved;
@@ -400,7 +405,7 @@ export async function creationRoutes(app: FastifyInstance) {
     }
     const [render] = await dataDb
       .insert(schema.renders)
-      .values({ projectId: project.id, creationId: creation.id, format, quality: input.quality })
+      .values({ projectId: project.id, creationId: creation.id, format: format!, nextFormats, quality: input.quality })
       .returning()
       .catch((error: unknown) => {
         // Two clicks at once both passed the check above; the database lets one through.

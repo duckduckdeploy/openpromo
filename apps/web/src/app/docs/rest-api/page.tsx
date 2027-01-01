@@ -279,7 +279,8 @@ export default function RestApiPage() {
           [
             'POST /api/creations/:id/renders',
             <span key="rd">
-              Start a render. Body: {code('{ "format"?, "quality"?: "draft" | "final", "mediaQuality"?: "draft" | "standard" | "best" }')}.{' '}
+              Start a render. Body: {code('{ "format"?, "formats"?: [], "quality"?: "draft" | "final", "mediaQuality"?: "draft" | "standard" | "best" }')}.{' '}
+              <code>formats</code> makes several sizes one after the other from the same media; each gets its own render, listed by <code>GET /api/creations/:id</code>.{' '}
               <code>quality</code> is the size of the file; <code>mediaQuality</code> picks the AI models, and is kept for the next render. Answers <code>202</code>. Refused
               while checks have errors or another render is running. Spends only on AI pieces that are not cached yet.
             </span>,
