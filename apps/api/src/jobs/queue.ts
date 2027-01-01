@@ -6,6 +6,7 @@ export type JobMap = {
   "brand.ingest": { projectId: string };
   "render.run": { renderId: string };
   "plan.run": { planId: string };
+  "posting.send": Record<string, never>;
   "maintenance.cleanup": Record<string, never>;
 };
 
@@ -40,6 +41,7 @@ const QUEUES: Record<keyof JobMap, true> = {
   "brand.ingest": true,
   "render.run": true,
   "plan.run": true,
+  "posting.send": true,
   "maintenance.cleanup": true,
 };
 
@@ -55,6 +57,7 @@ export async function startWorker(log: FastifyBaseLogger) {
   await import("./brand");
   await import("./render");
   await import("./plan");
+  await import("./posting");
   await import("./maintenance");
 
   await ensureStarted();
@@ -81,6 +84,7 @@ export async function startWorker(log: FastifyBaseLogger) {
     });
   }
   await b.schedule("maintenance.cleanup", "*/15 * * * *");
+  await b.schedule("posting.send", "*/5 * * * *");
   log.info("worker started");
 }
 

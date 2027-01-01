@@ -93,6 +93,7 @@ export const MCP_TOOLS: McpTool[] = [
   { name: 'update_local_offers', group: 'Calendar', does: 'Set the country, and an offer that repeats every week.', cost: 'Free' },
   { name: 'make_month', group: 'Calendar', does: 'Write an idea and a draft for every free posting day. Gives the price first, and never goes over the price approved.', cost: 'About $0.06 – $0.10 a post' },
   { name: 'render_month', group: 'Calendar', does: 'Render every planned creation that has no current render. Gives the price first.', cost: 'As render_creation, for each' },
+  { name: 'list_deliveries', group: 'Calendar', does: 'Which posts were handed to your posting tool, and which failed.', cost: 'Free' },
   { name: 'export_posts', group: 'Calendar', does: 'The finished posts of some days as one zip, with captions and a CSV for scheduling tools.', cost: 'Free' },
   {
     name: 'list_assets',

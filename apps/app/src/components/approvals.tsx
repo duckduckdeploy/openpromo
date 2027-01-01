@@ -34,7 +34,7 @@ export function useAskApproval(projectId: string) {
 }
 
 /** The address to send, with a copy button. */
-export function ShareLink({ url, label = "Link for the client" }: { url: string; label?: string }) {
+export function ShareLink({ url, label = "Link for the client", plain }: { url: string; label?: string; /** Not an address: only copied. */ plain?: boolean }) {
   const id = useId();
   const [copied, setCopied] = useState(false);
   return (
@@ -49,9 +49,11 @@ export function ShareLink({ url, label = "Link for the client" }: { url: string;
       >
         {copied ? <Check className="size-4" aria-hidden /> : <Copy className="size-4" aria-hidden />} {copied ? "Copied" : "Copy"}
       </Button>
-      <a href={url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink" aria-label="Open the link">
-        <ExternalLink className="size-4" aria-hidden />
-      </a>
+      {!plain && (
+        <a href={url} target="_blank" rel="noreferrer" className="text-muted hover:text-ink" aria-label="Open the link">
+          <ExternalLink className="size-4" aria-hidden />
+        </a>
+      )}
     </div>
   );
 }

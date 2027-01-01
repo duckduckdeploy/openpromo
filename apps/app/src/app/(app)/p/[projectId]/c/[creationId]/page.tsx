@@ -29,6 +29,7 @@ import { ChatPanel } from "@/components/chat-panel";
 import { MediaPicker } from "@/components/media-picker";
 import { ProductionBoard } from "@/components/production-board";
 import { Storyboard } from "@/components/storyboard";
+import { SendNow } from "@/components/posting";
 import { Translate } from "@/components/translate";
 import { CreationStatusBadge, FormatFrame, formatDuration, ProgressBar } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui";
@@ -717,6 +718,7 @@ export default function CreationEditor() {
               </Field>
             </div>
           </Card>
+          <SendNow projectId={projectId} creationId={c.id} ready={c.status === "done"} />
           <Translate projectId={projectId} creationId={c.id} video={isVideo} disabled={busy} beforeSend={flush} />
         </fieldset>
       </div>
