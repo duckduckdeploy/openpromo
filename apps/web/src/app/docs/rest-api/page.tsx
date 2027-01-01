@@ -269,6 +269,9 @@ export default function RestApiPage() {
           ],
           ['PATCH /api/creations/:id', <span key="pl">Plan it: <code>plannedFor</code> is a day such as <code>2027-01-31</code>, or null. Not counted as an edit.</span>],
           ['GET /api/projects/:id/calendar', <span key="cal">Creations and open ideas planned between two days. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
+          ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
           ['DELETE /api/creations/:id', 'Delete the creation.'],
           [
             'GET /api/creations/:id/preview',

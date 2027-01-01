@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compact, usd } from "./api";
-import { addMonths, monthGrid } from "./month";
+import { addMonths, lastDay, monthGrid } from "./month";
 import { hostOf, safeHref } from "./url";
 
 describe("money", () => {
@@ -36,5 +36,6 @@ describe("the month grid", () => {
   it("moves across years", () => {
     expect(addMonths("2026-12", 1)).toBe("2027-01");
     expect(addMonths("2027-01", -1)).toBe("2026-12");
+    expect([lastDay("2026-12"), lastDay("2028-02")]).toEqual(["2026-12-31", "2028-02-29"]);
   });
 });

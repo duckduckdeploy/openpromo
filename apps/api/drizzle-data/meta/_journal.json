@@ -29,6 +29,13 @@
       "when": 1798779891390,
       "tag": "0003_mean_red_skull",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798780317093,
+      "tag": "0004_shiny_mister_sinister",
+      "breakpoints": true
     }
   ]
 }

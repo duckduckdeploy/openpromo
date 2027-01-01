@@ -251,6 +251,8 @@ export const renders = pgTable(
     outputAssetIds: uuid("output_asset_ids").array().notNull().default([]),
     posterAssetId: uuid("poster_asset_id"),
     captionsAssetId: uuid("captions_asset_id"),
+    // md5 of the spec it was made from. An export leaves out files of an earlier version.
+    specHash: text("spec_hash"),
     error: text("error"),
     startedAt: timestamp("started_at", { withTimezone: true }),
     finishedAt: timestamp("finished_at", { withTimezone: true }),

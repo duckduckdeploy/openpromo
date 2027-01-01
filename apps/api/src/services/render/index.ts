@@ -560,7 +560,7 @@ export async function runRender(renderId: string): Promise<string | null> {
     return await dataDb.transaction(async (tx) => {
       await tx
         .update(schema.renders)
-        .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, finishedAt: new Date() })
+        .set({ status: "done", progress: 100, outputAssetIds: result.outputs, posterAssetId: result.posterAssetId, captionsAssetId: result.captionsAssetId, specHash: sql`(select md5(${schema.creations.spec}::text) from ${schema.creations} where ${schema.creations.id} = ${creation.id})`, finishedAt: new Date() })
         .where(eq(schema.renders.id, renderId));
       const [format, ...nextFormats] = render.nextFormats;
       if (!format) {

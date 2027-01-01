@@ -241,6 +241,13 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
   );
   tool(
+    "export_posts",
+    "The finished posts planned between two days as one zip: files and captions in a folder per post, named by date, and posts.csv for scheduling tools. Also lists posts left out because they are not rendered or were changed after rendering. The link opens without signing in and works for 24 hours. Free.",
+    { project_id: projectId, from: z.string().describe("First day, YYYY-MM-DD"), to: z.string().describe("Last day, YYYY-MM-DD") },
+    async (a) => rest("GET", `/projects/${await resolveProject(a.project_id)}/export?from=${encodeURIComponent(a.from)}&to=${encodeURIComponent(a.to)}`),
+    true,
+  );
+  tool(
     "list_assets",
     "Files in a project's library: website screenshots, logo, product photos, uploads, AI pictures, voice, music and finished media. Use an asset's id in a scene's media or background; url opens the file for 24 hours. Free.",
     { project_id: projectId, role: z.string().optional().describe("Comma-separated roles: screenshot, logo, product, photo, background, broll, voice, music, output, poster, captions") },

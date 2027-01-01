@@ -6,6 +6,12 @@ export function addMonths(month: string, by: number): string {
   return day(new Date(Date.UTC(year, index - 1 + by, 1))).slice(0, 7);
 }
 
+/** The last day of a month. */
+export function lastDay(month: string): string {
+  const [year, index] = month.split("-").map(Number) as [number, number];
+  return day(new Date(Date.UTC(year, index, 0)));
+}
+
 /** The days shown for a month: whole weeks, starting on `firstWeekday` (1 is Monday, 7 is Sunday). */
 export function monthGrid(month: string, firstWeekday: number): string[] {
   const [year, index] = month.split("-").map(Number) as [number, number];
