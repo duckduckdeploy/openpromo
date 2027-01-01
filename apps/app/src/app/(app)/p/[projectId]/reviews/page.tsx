@@ -1,12 +1,13 @@
 "use client";
 
+import { LANGUAGES } from "@openpromo/shared";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Clapperboard, ExternalLink, Image as ImageIcon, Images, RefreshCw, Search, Star } from "lucide-react";
 import { useParams, useRouter } from "next/navigation";
 import { useState } from "react";
-import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorNote, Field, Input, PageHeader, Spinner } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, cx, EmptyState, ErrorNote, Field, Input, PageHeader, Select, Spinner } from "@/components/ui";
 import { api, dateTime } from "@/lib/api";
-import { type Creation, type Place, type Review, type Reviews, useProject, useReviews } from "@/lib/hooks";
+import { type Creation, type Place, type Project, type Review, type Reviews, useProject, useReviews } from "@/lib/hooks";
 import { safeHref } from "@/lib/url";
 
 const MAX = 5;
@@ -20,9 +21,11 @@ const Stars = ({ rating }: { rating: number }) => (
 );
 
 /** Two paid steps, each with its price: find the business, then read its reviews. */
-function FindBusiness({ projectId, name, onRead }: { projectId: string; name: string; onRead: (data: Reviews) => void }) {
+function FindBusiness({ projectId, name, language, onRead }: { projectId: string; name: string; language: string; onRead: (data: Reviews) => void }) {
   const [query, setQuery] = useState(name);
   const find = useMutation({ mutationFn: () => api<Place[]>(`/projects/${projectId}/reviews/find`, { method: "POST", body: { query: query.trim() || undefined } }) });
+  const queryClient = useQueryClient();
+  const setLanguage = useMutation({ mutationFn: (next: string) => api<Project>(`/projects/${projectId}`, { method: "PATCH", body: { language: next } }), onSuccess: (updated) => queryClient.setQueryData(["project", projectId], updated) });
   const read = useMutation({ mutationFn: (placeId: string) => api<Reviews>(`/projects/${projectId}/reviews/refresh`, { method: "POST", body: { placeId } }), onSuccess: onRead });
   return (
     <Card className="mb-6">
@@ -39,7 +42,18 @@ function FindBusiness({ projectId, name, onRead }: { projectId: string; name: st
             <Input value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} placeholder="Crumb & Co, Austin" />
           </Field>
         </div>
-        <Button type="submit" variant="primary" loading={find.isPending}>
+        <div className="w-44">
+          <Field label="Reviews written in">
+            <Select value={language} disabled={setLanguage.isPending} onChange={(e) => setLanguage.mutate(e.target.value)}>
+              {Object.entries(LANGUAGES).map(([code, label]) => (
+                <option key={code} value={code}>
+                  {label}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+        <Button type="submit" variant="primary" disabled={setLanguage.isPending} loading={find.isPending}>
           <Search className="size-4" aria-hidden /> Find for $0.07
         </Button>
       </form>
@@ -61,7 +75,7 @@ function FindBusiness({ projectId, name, onRead }: { projectId: string; name: st
           ))}
         </ul>
       )}
-      <ErrorNote error={find.error ?? read.error} />
+      <ErrorNote error={find.error ?? read.error ?? setLanguage.error} />
     </Card>
   );
 }
@@ -135,7 +149,7 @@ export default function ReviewsPage() {
         }
       />
       <ErrorNote error={refresh.error} />
-      {(!place || finding) && <FindBusiness projectId={projectId} name={project.data.brand?.identity.name ?? project.data.name} onRead={saved} />}
+      {(!place || finding) && <FindBusiness projectId={projectId} name={project.data.brand?.identity.name ?? project.data.name} language={project.data.language} onRead={saved} />}
       {place && rows.length === 0 && <EmptyState title="Nothing to quote yet">Only reviews of 4 and 5 stars with some words are kept, and there are none.</EmptyState>}
       {rows.length > 0 && (
         <Card>

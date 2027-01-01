@@ -27,6 +27,7 @@ import { ChatPanel } from "@/components/chat-panel";
 import { MediaPicker } from "@/components/media-picker";
 import { ProductionBoard } from "@/components/production-board";
 import { Storyboard } from "@/components/storyboard";
+import { Translate } from "@/components/translate";
 import { CreationStatusBadge, FormatFrame, formatDuration, ProgressBar } from "@/components/media";
 import { Badge, Button, Card, CardHeader, cx, ErrorNote, Field, Input, Select, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError, dateTime } from "@/lib/api";
@@ -698,6 +699,7 @@ export default function CreationEditor() {
               </Field>
             </div>
           </Card>
+          <Translate projectId={projectId} creationId={c.id} video={isVideo} disabled={busy} beforeSend={flush} />
         </fieldset>
       </div>
     </>

@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import type { FastifyInstance } from "fastify";
+import { LANGUAGE_KEYS } from "@openpromo/shared";
 import { z } from "zod";
 import { signedAssetUrl } from "../lib/asset-links";
 import { resolveUser } from "../lib/context";
@@ -239,6 +240,12 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
     "Put an idea or a creation on the content calendar, move it to another day, or take it off with date null. A creation made from a planned idea takes over its day. Free.",
     { kind: z.enum(["idea", "creation"]), id: z.string().uuid(), date: z.string().nullable().describe("YYYY-MM-DD, or null to take it off the calendar") },
     async (a) => pick((await rest("PATCH", a.kind === "idea" ? `/ideas/${a.id}` : `/creations/${a.id}`, { plannedFor: a.date })) as Json, ["id", "type", "title", "status", "plannedFor"]),
+  );
+  tool(
+    "translate_creation",
+    "Make a copy of a creation in another language. Pictures, clips and music are reused; rendering a video pays for a new voiceover. notes names anything that stays in the first language. About $0.02–0.05.",
+    { creation_id: z.string(), language: z.enum(LANGUAGE_KEYS).describe("Two-letter code, such as es") },
+    async (a) => pick((await rest("POST", `/creations/${a.creation_id}/translate`, { language: a.language })) as Json, ["id", "type", "title", "caption", "checks", "notes", "status"]),
   );
   tool(
     "list_reviews",
