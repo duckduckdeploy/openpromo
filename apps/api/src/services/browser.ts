@@ -13,12 +13,8 @@ import { createGuard, SsrfError } from "../lib/ssrf";
 
 let launching: Promise<Browser> | null = null;
 
-async function browser(): Promise<Browser> {
-  if (launching) {
-    const existing = await launching.catch(() => null);
-    if (existing?.connected) return existing;
-  }
-  launching = puppeteer.launch({
+const launch = (sandbox: boolean) =>
+  puppeteer.launch({
     headless: true,
     executablePath: env.CHROME_PATH,
     // On a deploy the worker lets running renders finish (stopWorker); Chrome must outlive the signal too.
@@ -26,8 +22,8 @@ async function browser(): Promise<Browser> {
     handleSIGINT: false,
     handleSIGHUP: false,
     args: [
-      // Docker runs as a non-root user without user namespaces; /dev/shm is small there.
-      "--no-sandbox",
+      ...(sandbox ? [] : ["--no-sandbox"]),
+      // /dev/shm is small in Docker.
       "--disable-dev-shm-usage",
       "--font-render-hinting=none",
       "--hide-scrollbars",
@@ -36,6 +32,28 @@ async function browser(): Promise<Browser> {
       "--force-webrtc-ip-handling-policy=disable_non_proxied_udp",
     ],
   });
+
+/** Chrome says so when the system refuses it a sandbox; any other failure is not a reason to go without. */
+const refusedSandbox = (error: unknown) => /no usable sandbox|failed to move to new namespace|without --no-sandbox/i.test(String(error));
+
+/** Starts Chrome in its sandbox, as CHROME_SANDBOX asks. */
+async function launchChrome(): Promise<Browser> {
+  if (env.CHROME_SANDBOX === "false") return launch(false);
+  try {
+    return await launch(true);
+  } catch (error) {
+    if (env.CHROME_SANDBOX === "true" || !refusedSandbox(error)) throw error;
+    console.warn("Chrome runs without its sandbox: this system does not allow it. See CHROME_SANDBOX in the self-hosting guide.");
+    return launch(false);
+  }
+}
+
+async function browser(): Promise<Browser> {
+  if (launching) {
+    const existing = await launching.catch(() => null);
+    if (existing?.connected) return existing;
+  }
+  launching = launchChrome();
   return launching;
 }
 

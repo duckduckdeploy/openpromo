@@ -207,6 +207,7 @@ export default function SelfHostingPage() {
           ['RENDER_CONCURRENCY', 'Renders at once, 1 by default. Each one runs Chrome and FFmpeg; raise it only on a bigger server.'],
           ['MEDIA_JOB_CONCURRENCY', 'AI media jobs (voice lines, pictures, clips) at once in each render, 4 by default.'],
           ['INGEST_MAX_PAGES', 'Pages read when building a brand profile, 8 by default.'],
+          ['CHROME_SANDBOX', 'Chrome\'s own sandbox, for reading websites and drawing pictures. "auto" by default: used where the system allows it, with a warning in the log where it does not, as with Docker\'s default settings. "true" refuses to open pages without it.'],
           ['API_BIND, APP_BIND, WEB_BIND', 'Which address each service listens on. 127.0.0.1 by default, so only this machine can reach them.'],
           ['OPENPROMO_HOME', 'With HTTPS: what your main domain opens. "dashboard" by default, or "site" for OpenPromo\'s public site.'],
           ['WEBHOOK_ALLOW_PRIVATE_NETWORK', 'Set to true when the tool that posts for you, such as n8n, runs on the same server or network. false by default, because anyone with an account could then reach that network.'],
