@@ -43,6 +43,13 @@
       "when": 1798781197867,
       "tag": "0005_funny_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798781501415,
+      "tag": "0006_salty_photon",
+      "breakpoints": true
     }
   ]
 }

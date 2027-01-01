@@ -71,6 +71,10 @@ export default function CostsPage() {
         <li>Calls priced by length reserve their lowest price, so a month can end a few cents over the limit.</li>
         <li>Free actions keep working when the limit is reached.</li>
       </ul>
+      <p>
+        Each project can have a monthly limit of its own in the same place, for example one per client. A call must fit within
+        both limits. Limits are changed in the dashboard only, so an agent with an API key cannot raise them.
+      </p>
 
       <h2 id="credits">When your HybridAPI credit runs out</h2>
       <p>

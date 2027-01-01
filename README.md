@@ -48,6 +48,7 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - 🎞️ **43 templates to start from.** UGC reviews with people talking to camera, 3D mascot skits, comic stories, claymation, cinematic product films, kinetic type, screen demos and more. Each one is filled in from your website, with an [example for every template](https://openpromo.gg/templates).
 - 🏆 **Models picked by testing.** 18 image, 17 video and 16 voice models were tried on the same prompts. The defaults are the best for the price: GPT Image 2, Veo 3.1 Lite, Grok Imagine Video, ElevenLabs v4 and Lyria 3.
 - 📅 **A content calendar.** Drag ideas and finished posts onto the days you want to post them.
+- 💰 **Client budgets.** What each project spent this month, and a limit for each.
 - ✅ **Client approval.** Send a private link; the client approves each post or asks for changes, without an account.
 - 📦 **Export pack.** A month of finished posts as one zip: files and captions in folders named by date, and a CSV for scheduling tools.
 - 📐 **Every size at once.** One creation as post, story, landscape and banner, from the same pictures, so you pay for them once.
