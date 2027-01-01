@@ -109,6 +109,7 @@ export default function RestApiPage() {
             </span>,
           ],
           ['DELETE /api/settings/hybridapi-key', 'Remove your HybridAPI key. Dashboard only.'],
+          ['PUT /api/settings/agency', <span key="ag">The agency clients see on approval pages. Body: {code('{ "name"?, "website"?, "logo"? }')}; the logo is a PNG, JPEG or WebP picture as a data URL. <code>null</code> clears a field.</span>],
           [
             'PUT /api/settings/budget',
             <span key="b">

@@ -7,10 +7,11 @@ import { requireSessionUser, requireUser } from "../lib/context";
 import { encrypt, newApiKey } from "../lib/crypto";
 import { canSendMail } from "../lib/mail";
 import { deleteProjectFiles } from "../lib/media-store";
-import { AppError, badRequest, notFound, parse, uuidParam } from "../lib/errors";
+import { AppError, badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { fixedWindow } from "../lib/visitor";
 import { env } from "../env";
 import { isHybridApiError } from "@openpromo/hybridapi";
+import { smallLogo } from "../services/agency";
 import { getHybridApi, monthSpend, monthStart, verifyHybridKey } from "../lib/hybridapi";
 
 async function settingsFor(userId: string) {
@@ -20,6 +21,7 @@ async function settingsFor(userId: string) {
     yepapiKeyHint: row?.yepapiKeyHint ?? null,
     yepapiKeyCheckedAt: row?.yepapiKeyCheckedAt ?? null,
     monthlyBudgetUsd: row?.monthlyBudgetUsd ?? null,
+    agency: { name: row?.agencyName ?? null, website: row?.agencyWebsite ?? null, logo: row?.agencyLogo ?? null },
   };
 }
 
@@ -82,6 +84,34 @@ export async function accountRoutes(app: FastifyInstance) {
       .insert(schema.userSettings)
       .values({ userId: user.id, monthlyBudgetUsd })
       .onConflictDoUpdate({ target: schema.userSettings.userId, set: { monthlyBudgetUsd } });
+    return { ok: true, data: await settingsFor(user.id) };
+  });
+
+  // The agency's name, website and logo, for the pages its clients see.
+  app.put("/settings/agency", { bodyLimit: 8 * 1024 * 1024 }, async (request) => {
+    const user = await requireUser(request);
+    const input = parseChanges(
+      z.object({
+        name: z.string().trim().min(1).max(80).nullable().optional(),
+        website: z
+          .string()
+          .trim()
+          .max(300)
+          .transform((url) => (/^[a-z][a-z0-9+.-]*:/i.test(url) ? url : `https://${url}`))
+          .refine((url) => /^https?:$/.test(URL.parse(url)?.protocol ?? ""), "is not a web address")
+          .nullable()
+          .optional(),
+        /** A PNG, JPEG or WebP picture as a data URL. */
+        logo: z.string().nullable().optional(),
+      }),
+      request.body,
+    );
+    const values = {
+      ...(input.name !== undefined ? { agencyName: input.name } : {}),
+      ...(input.website !== undefined ? { agencyWebsite: input.website } : {}),
+      ...(input.logo !== undefined ? { agencyLogo: input.logo && (await smallLogo(input.logo)) } : {}),
+    };
+    await db.insert(schema.userSettings).values({ userId: user.id, ...values }).onConflictDoUpdate({ target: schema.userSettings.userId, set: values });
     return { ok: true, data: await settingsFor(user.id) };
   });
 

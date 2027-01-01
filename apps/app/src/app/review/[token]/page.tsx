@@ -10,6 +10,7 @@ import { FormatFrame } from "@/components/media";
 import { Button, Card, ErrorNote, Field, Input, Spinner, Textarea } from "@/components/ui";
 import { api, ApiError } from "@/lib/api";
 import type { ApprovalStatus } from "@/lib/hooks";
+import { safeHref } from "@/lib/url";
 
 type Post = {
   id: string;
@@ -22,7 +23,7 @@ type Post = {
   reviewer: string;
   files: { url: string; kind: "image" | "video" | "audio" | "document"; format: MediaFormat; poster: string | null }[];
 };
-type Review = { title: string; project: string; logo: string | null; expiresAt: string; posts: Post[] };
+type Review = { title: string; project: string; agency: { name: string | null; website: string | null; logo: string | null }; logo: string | null; expiresAt: string; posts: Post[] };
 
 const NAME_KEY = "openpromo-reviewer";
 
@@ -139,6 +140,29 @@ function PostCard({ post, token, name }: { post: Post; token: string; name: stri
   );
 }
 
+/** Who made the posts, when an agency did. */
+function AgencyHeader({ agency }: { agency: Review["agency"] }) {
+  if (!agency.name && !agency.logo) return null;
+  const link = safeHref(agency.website ?? "");
+  const shown = (
+    <>
+      {agency.logo && <img src={agency.logo} alt={agency.name ? "" : "Agency logo"} className="h-9 max-w-40 rounded-md bg-white object-contain p-1" />}
+      {agency.name && <span className="text-sm font-medium">{agency.name}</span>}
+    </>
+  );
+  return (
+    <div className="mb-6 border-b border-line pb-4">
+      {link ? (
+        <a href={link} target="_blank" rel="noreferrer" className="inline-flex items-center gap-3 hover:text-accent-text">
+          {shown}
+        </a>
+      ) : (
+        <span className="inline-flex items-center gap-3">{shown}</span>
+      )}
+    </div>
+  );
+}
+
 /** What a client sees: the posts to approve. No account, only the link. */
 export default function ReviewPage() {
   const { token } = useParams<{ token: string }>();
@@ -146,6 +170,9 @@ export default function ReviewPage() {
   const [name, setName] = useState("");
   useEffect(() => setName(localStorage.getItem(NAME_KEY) ?? ""), []);
   const data = review.data;
+  useEffect(() => {
+    if (data) document.title = [data.title, data.agency.name].filter(Boolean).join(" · ");
+  }, [data]);
   const waiting = data?.posts.filter((p) => p.files.length && p.status === "waiting").length ?? 0;
 
   return (
@@ -156,6 +183,7 @@ export default function ReviewPage() {
         <ErrorNote error={review.error} />
       ) : (
         <>
+          <AgencyHeader agency={data!.agency} />
           <header className="mb-6 flex flex-wrap items-center gap-4">
             {data!.logo && <img src={data!.logo} alt={data!.project} className="h-10 max-w-40 object-contain" />}
             <div className="min-w-0 flex-1">

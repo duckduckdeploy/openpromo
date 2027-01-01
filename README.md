@@ -5,7 +5,7 @@
 <p align="center">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-22c55e?style=for-the-badge" alt="MIT licence"></a>
   <a href="#-self-host-with-docker"><img src="https://img.shields.io/badge/self--host-Docker-2496ED?style=for-the-badge&logo=docker&logoColor=white" alt="Self-host with Docker"></a>
-  <a href="https://openpromo.gg/docs/mcp"><img src="https://img.shields.io/badge/MCP-32%20tools-7c3aed?style=for-the-badge" alt="32 MCP tools"></a>
+  <a href="https://openpromo.gg/docs/mcp"><img src="https://img.shields.io/badge/MCP-33%20tools-7c3aed?style=for-the-badge" alt="33 MCP tools"></a>
   <a href="https://openpromo.gg"><img src="https://img.shields.io/badge/openpromo.gg-live-c93a1f?style=for-the-badge" alt="openpromo.gg"></a>
 </p>
 
@@ -51,6 +51,7 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - 🗓️ **Make a month.** Choose how many posts a week, see the price, approve once. An idea and a draft for every free day, never over the price you approved.
 - ⭐ **Reviews into posts.** Read a business's Google reviews and turn them into images, carousels and reels that quote customers word for word.
 - 🌍 **Other languages.** Remake a post or video in one of 25 languages. Pictures, clips and music are reused; only the words and the voice are new.
+- 🏷️ **Your agency's name and logo** at the top of every approval page.
 - 💰 **Client budgets.** What each project spent this month, and a limit for each.
 - ✅ **Client approval.** Send a private link; the client approves each post or asks for changes, without an account.
 - 📦 **Export pack.** A month of finished posts as one zip: files and captions in folders named by date, and a CSV for scheduling tools.
@@ -60,7 +61,7 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - 💬 **Change it by chat.** "Make it blue", "the owl wears a red scarf", "shorter voiceover": only what the change touches is made again.
 - 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed. They build on [third-party parts](THIRD_PARTY_NOTICES.md) with their own licences.
 - 💸 **No surprise bills.** Pay HybridAPI per use with your own key. Generated pieces are kept, so re-rendering after an edit only pays for what is new.
-- 🤖 **Agents included.** 32 MCP tools, a REST API and a Claude plugin with ready-made skills.
+- 🤖 **Agents included.** 33 MCP tools, a REST API and a Claude plugin with ready-made skills.
 
 ## 🧰 What you can make
 
@@ -139,7 +140,7 @@ The dashboard has no analytics. Browsers using it do contact two outside service
 
 ## 🤖 Connect your AI agent
 
-The MCP server gives agents the whole workflow as 32 tools: read and edit the brand, browse templates, write ideas, write creations and edit them by chat, render, and fetch the files. Paid tools say what they cost.
+The MCP server gives agents the whole workflow as 33 tools: read and edit the brand, browse templates, write ideas, write creations and edit them by chat, render, and fetch the files. Paid tools say what they cost.
 
 **ChatGPT and Claude (web and desktop):** add a custom connector with the URL `{API_URL}/mcp` and OAuth sign-in. You sign in with your OpenPromo account and approve; no key needed.
 
