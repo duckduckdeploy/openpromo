@@ -123,22 +123,30 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
   ].filter((p) => p.id !== moving?.post.id);
 
   /** Makes an element take a dropped post. */
-  const dropOn = (key: string, date: string | null) => ({
-    onDragOver: (e: DragEvent) => {
+  const dropOn = (key: string, date: string | null) => {
+    const accept = (e: DragEvent) => {
       if (!e.dataTransfer.types.includes(DRAG_TYPE)) return;
       e.preventDefault();
       setOver(key);
-    },
-    onDragLeave: () => setOver((now) => (now === key ? null : now)),
-    onDrop: (e: DragEvent) => {
-      e.preventDefault();
-      setOver(null);
-      const data = e.dataTransfer.getData(DRAG_TYPE);
-      if (!data) return;
-      const post = JSON.parse(data) as Post;
-      if (post.plannedFor !== date) move.mutate({ post, date });
-    },
-  });
+    };
+    return {
+      // Entering has to be accepted as well, or a quick drop right after it is refused.
+      onDragEnter: accept,
+      onDragOver: accept,
+      onDragLeave: (e: DragEvent) => {
+        // Moving onto a post inside the day is not leaving it.
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setOver((now) => (now === key ? null : now));
+      },
+      onDrop: (e: DragEvent) => {
+        e.preventDefault();
+        setOver(null);
+        const data = e.dataTransfer.getData(DRAG_TYPE);
+        if (!data) return;
+        const post = JSON.parse(data) as Post;
+        if (post.plannedFor !== date) move.mutate({ post, date });
+      },
+    };
+  };
   const chip = (post: Post, entry?: CalendarEntry) => (
     <PostChip
       key={post.id}
@@ -199,7 +207,18 @@ function Calendar({ projectId, start, weekday }: { projectId: string; start: str
           <Card className={cx(over === "unplanned" && "border-accent")}>
             <CardHeader title="Not planned yet" description="Drag one onto a day, or select it and pick a date." />
             <div className="max-h-[36rem] space-y-1 overflow-y-auto p-3">
-              {ideas.isPending || creations.isPending ? <Spinner /> : unplanned.length ? unplanned.map((p) => chip(p)) : <p className="text-[13px] text-muted">Everything has a day. Get more from Ideas.</p>}
+              {ideas.isPending || creations.isPending ? (
+                <Spinner />
+              ) : unplanned.length ? (
+                unplanned.map((p) => chip(p))
+              ) : (
+                <p className="text-[13px] text-muted">
+                  {ideas.data?.length || creations.data?.length ? "Nothing is waiting for a day. " : "Nothing to plan yet. "}
+                  <Link href={`/p/${projectId}/ideas`} className="text-accent-text underline">
+                    Get ideas
+                  </Link>
+                </p>
+              )}
             </div>
           </Card>
         </div>
