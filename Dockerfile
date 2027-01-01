@@ -5,7 +5,7 @@
 #
 # Build arguments are baked into the two Next.js apps, so changing them needs a rebuild.
 
-FROM node:26-bookworm-slim AS base
+FROM node:26-bookworm-slim@sha256:91800df00693b328158b9ed5ed77eb28d63afdba500fed37789eed57dc17e214 AS base
 ENV PNPM_HOME=/pnpm PATH=/pnpm:$PATH NEXT_TELEMETRY_DISABLED=1 \
     # Chrome is installed once, below, into a shared folder; npm installs must not fetch their own.
     PUPPETEER_SKIP_DOWNLOAD=true PUPPETEER_CACHE_DIR=/opt/puppeteer
