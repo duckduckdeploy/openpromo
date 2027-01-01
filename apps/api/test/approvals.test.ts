@@ -76,7 +76,7 @@ describe("client approval", () => {
     const other = (await api.ok("POST", `/projects/${projectId}/approvals`, { creationIds: [cake.id] })).url;
     const token = tokenOf(url);
     const [id, sig] = token.split(".");
-    for (const bad of [id, `${id}.`, `${id}.${sig!.slice(0, -1)}A`, `${tokenOf(other).split(".")[0]}.${sig}`, "x.y"]) expect((await visitor("GET", `/api/review/${bad}`)).status, bad).toBe(404);
+    for (const bad of [id, `${id}.`, `${id}.${sig![0] === "A" ? "B" : "A"}${sig!.slice(1)}`, `${tokenOf(other).split(".")[0]}.${sig}`, "x.y"]) expect((await visitor("GET", `/api/review/${bad}`)).status, bad).toBe(404);
     const [cakePost] = (await visitor("GET", `/api/review/${tokenOf(other)}`)).data.posts;
     expect((await visitor("POST", `/api/review/${token}/posts/${cakePost.id}`, { status: "approved", reviewer: "Ana", version: cakePost.version })).status).toBe(404);
 
