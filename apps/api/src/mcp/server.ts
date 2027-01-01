@@ -87,6 +87,13 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   // ── Projects and brand ──────────────────────────────────────────────────
   tool("list_projects", "The user's projects: one per website, with whether its brand profile is ready. Free.", {}, () => rest("GET", "/projects"), true);
   tool(
+    "list_members",
+    "Who works on a project: its owner, editors and viewers. People are invited and removed in the dashboard. Free.",
+    { project_id: projectId },
+    async (a) => ((await rest("GET", `/projects/${await resolveProject(a.project_id)}/members`)) as { people: Json[] }).people.map((p) => pick(p, ["name", "email", "role"])),
+    true,
+  );
+  tool(
     "create_project",
     "Add a website as a project. OpenPromo reads the site in the background (about a minute, roughly $0.10 of HybridAPI credit) and builds the brand profile every tool uses. Poll get_brand until status is ready.",
     { url: z.string().min(3).describe("The website, e.g. acme.com"), name: z.string().max(120).optional() },

@@ -196,6 +196,7 @@ export async function accountRoutes(app: FastifyInstance) {
 
     // Project data first: if this stops halfway the account is still there to try again from.
     const projects = await dataDb.delete(schema.projects).where(eq(schema.projects.userId, user.id)).returning({ id: schema.projects.id });
+    await dataDb.delete(schema.projectMembers).where(eq(schema.projectMembers.userId, user.id));
     await dataDb.delete(schema.apiCache).where(eq(schema.apiCache.userId, user.id));
     for (const project of projects) await deleteProjectFiles(project.id);
     // Sessions, keys, settings, usage and connected agents go with the user row.

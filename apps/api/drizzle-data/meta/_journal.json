@@ -64,6 +64,13 @@
       "when": 1798782477985,
       "tag": "0008_chunky_nomad",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1798783760616,
+      "tag": "0009_long_husk",
+      "breakpoints": true
     }
   ]
 }

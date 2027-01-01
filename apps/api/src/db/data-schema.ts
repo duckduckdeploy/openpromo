@@ -58,6 +58,40 @@ export const projects = pgTable(
   (t) => [index("projects_user_idx").on(t.userId)],
 );
 
+/** What someone invited to a project may do. The owner is projects.userId. */
+export type MemberRole = "editor" | "viewer";
+
+export const projectMembers = pgTable(
+  "project_members",
+  {
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    // In the core database, so there is no reference; deleting an account removes its rows here.
+    userId: text("user_id").notNull(),
+    role: text("role").$type<MemberRole>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("project_members_idx").on(t.projectId, t.userId), index("project_members_user_idx").on(t.userId)],
+);
+
+/** Invitations not used yet. Joining deletes the row, so each works once. */
+export const projectInvites = pgTable(
+  "project_invites",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    projectId: uuid("project_id")
+      .notNull()
+      .references(() => projects.id, { onDelete: "cascade" }),
+    role: text("role").$type<MemberRole>().notNull(),
+    // Who it is meant for, as a note to the owner. The link is what counts.
+    email: text("email"),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("project_invites_project_idx").on(t.projectId)],
+);
+
 /** Pages read during the ingest: the text that selling points and on-screen claims are checked against. */
 export const brandPages = pgTable(
   "brand_pages",

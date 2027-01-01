@@ -1,10 +1,10 @@
 import { brandProfile, LANGUAGE_KEYS, type BrandProfile } from "@openpromo/shared";
-import { and, asc, desc, eq, ne } from "drizzle-orm";
+import { and, asc, desc, eq, ne, or, sql } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, db, schema } from "../db";
 import { dispatch } from "../jobs/dispatch";
-import { requireProject, requireSessionUser, requireUser } from "../lib/context";
+import { requireProject, type Role, requireSessionUser, requireUser } from "../lib/context";
 import { AppError, badRequest, conflict, parse, parseChanges } from "../lib/errors";
 import { deleteProjectFiles } from "../lib/media-store";
 import { ingestGuardOptions } from "../lib/ingest-guard";
@@ -76,9 +76,11 @@ export async function projectRoutes(app: FastifyInstance) {
         brandStatus: schema.projects.brandStatus,
         brand: schema.projects.brand,
         createdAt: schema.projects.createdAt,
+        role: sql<Role>`coalesce(${schema.projectMembers.role}, 'owner')`,
       })
       .from(schema.projects)
-      .where(eq(schema.projects.userId, user.id))
+      .leftJoin(schema.projectMembers, and(eq(schema.projectMembers.projectId, schema.projects.id), eq(schema.projectMembers.userId, user.id)))
+      .where(or(eq(schema.projects.userId, user.id), eq(schema.projectMembers.userId, user.id)))
       .orderBy(desc(schema.projects.createdAt));
     // The list needs only enough of the brand to draw a card.
     return {
@@ -108,47 +110,47 @@ export async function projectRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { projectId: string } }>("/projects/:projectId", async (request) => {
     const user = await requireUser(request);
-    return { ok: true, data: await requireProject(user.id, request.params.projectId) };
+    return { ok: true, data: await requireProject(user, request.params.projectId) };
   });
 
   app.patch<{ Params: { projectId: string } }>("/projects/:projectId", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const input = parseChanges(
       z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional(), language: z.enum(LANGUAGE_KEYS).optional() }),
       request.body,
     );
     const [updated] = await dataDb.update(schema.projects).set(input).where(eq(schema.projects.id, project.id)).returning();
-    return { ok: true, data: updated };
+    return { ok: true, data: { ...updated, role: project.role } };
   });
 
   // The project's own monthly limit. Like the account's, it is set in the dashboard only: an agent
   // with an API key cannot raise it.
   app.put<{ Params: { projectId: string } }>("/projects/:projectId/budget", async (request) => {
     const user = await requireSessionUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId, "owner");
     const { monthlyBudgetUsd } = parse(z.object({ monthlyBudgetUsd: z.number().positive().max(100000).nullable() }), request.body);
     const [updated] = await dataDb.update(schema.projects).set({ monthlyBudgetUsd }).where(eq(schema.projects.id, project.id)).returning();
-    return { ok: true, data: updated };
+    return { ok: true, data: { ...updated, role: project.role } };
   });
 
   // Saves the user's edits to the brand profile. Changed fields are remembered, so reading the
   // website again later does not overwrite them.
   app.put<{ Params: { projectId: string } }>("/projects/:projectId/brand", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     if (!project.brand) throw conflict("The brand profile is not ready yet.");
     const { brand } = parse(z.object({ brand: brandProfile }), request.body);
     const edited = [...new Set([...project.brand.edited, ...brand.edited, ...editedPaths(project.brand, brand)])];
     const next = { ...brand, edited };
     const [updated] = await dataDb.update(schema.projects).set({ brand: next }).where(eq(schema.projects.id, project.id)).returning();
-    return { ok: true, data: updated };
+    return { ok: true, data: { ...updated, role: project.role } };
   });
 
   // Reads the website again. `reset: true` also forgets manual edits.
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/brand/refresh", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { reset } = parse(z.object({ reset: z.boolean().default(false) }), request.body ?? {});
     await startIngest(project.id, reset && project.brand ? { brand: { ...project.brand, edited: [] } } : {});
     return { ok: true, data: { brandStatus: "ingesting" } };
@@ -157,7 +159,7 @@ export async function projectRoutes(app: FastifyInstance) {
   // The pages the profile was built from, for checking where a claim came from.
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/pages", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const rows = await dataDb
       .select()
       .from(schema.brandPages)
@@ -168,8 +170,8 @@ export async function projectRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { projectId: string } }>("/projects/:projectId", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
-    await dataDb.delete(schema.projects).where(and(eq(schema.projects.id, project.id), eq(schema.projects.userId, user.id)));
+    const project = await requireProject(user, request.params.projectId, "owner");
+    await dataDb.delete(schema.projects).where(eq(schema.projects.id, project.id));
     await deleteProjectFiles(project.id);
     return { ok: true };
   });

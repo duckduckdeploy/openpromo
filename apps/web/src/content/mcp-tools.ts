@@ -38,6 +38,7 @@ export const MCP_TOOLS: McpTool[] = [
     does: 'Replace the project’s shared notes for agents: campaigns, goals, things to avoid.',
     cost: 'Free',
   },
+  { name: 'list_members', group: 'Projects and brand', does: 'Who works on a project, and as what. People are invited in the dashboard.', cost: 'Free' },
   { name: 'list_ideas', group: 'Ideas', does: 'Saved post ideas, newest first, with hook, caption and hashtags.', cost: 'Free' },
   {
     name: 'generate_ideas',

@@ -86,6 +86,7 @@ function ProjectCard({ project }: { project: ProjectSummary }) {
       <div className="p-4">
         <div className="flex items-start justify-between gap-2">
           <p className="truncate font-display font-semibold group-hover:text-accent-text">{project.name}</p>
+          {project.role !== "owner" && <Badge>{project.role}</Badge>}
           {project.brandStatus === "ingesting" && <Badge tone="accent">Reading site</Badge>}
           {project.brandStatus === "failed" && <Badge tone="neg">Read failed</Badge>}
         </div>

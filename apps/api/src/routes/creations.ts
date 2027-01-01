@@ -5,7 +5,7 @@ import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, schema } from "../db";
-import { requireProject, requireUser } from "../lib/context";
+import { type Accessor, requireAccess, requireProject, requireUser } from "../lib/context";
 import { badRequest, notFound, parse, parseChanges, uuidParam } from "../lib/errors";
 import { env } from "../env";
 import { getHybridApi } from "../lib/hybridapi";
@@ -25,14 +25,15 @@ export const plannedDay = z.string().refine(isDay, "use a date such as 2027-01-3
 /** An edited creation no longer matches its last render. */
 const statusAfterEdit = (status: Creation["status"]) => (status === "failed" || status === "done" ? "ready" : status);
 
-export async function requireCreation(userId: string, creationId: string) {
+export async function requireCreation(user: Accessor, creationId: string) {
   const [row] = await dataDb
     .select({ creation: schema.creations, project: schema.projects })
     .from(schema.creations)
     .innerJoin(schema.projects, eq(schema.projects.id, schema.creations.projectId))
     .where(eq(schema.creations.id, uuidParam(creationId, "Creation")))
     .limit(1);
-  if (!row || row.project.userId !== userId) throw notFound("Creation");
+  await requireAccess(user, row?.project, "Creation");
+  if (!row) throw notFound("Creation");
   return row;
 }
 
@@ -42,14 +43,14 @@ export async function creationRoutes(app: FastifyInstance) {
   // ── Ideas ──────────────────────────────────────────────────────────────
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/ideas", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const rows = await dataDb.select().from(schema.ideas).where(eq(schema.ideas.projectId, project.id)).orderBy(desc(schema.ideas.createdAt)).limit(300);
     return { ok: true, data: rows };
   });
 
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/ideas", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const brand = readyBrand(project);
     const input = parse(
       z.object({
@@ -62,7 +63,7 @@ export async function creationRoutes(app: FastifyInstance) {
       request.body ?? {},
     );
     const existing = await dataDb.select({ title: schema.ideas.title }).from(schema.ideas).where(eq(schema.ideas.projectId, project.id)).limit(60);
-    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: "ideas" });
+    const hybrid = await getHybridApi({ userId: project.userId, projectId: project.id, feature: "ideas" });
     const { ideas, costUsd } = await writeIdeas(hybrid, { brand, ...input, avoidTitles: existing.map((e) => e.title) });
     const rows = ideas.length
       ? await dataDb
@@ -75,8 +76,9 @@ export async function creationRoutes(app: FastifyInstance) {
 
   app.patch<{ Params: { ideaId: string } }>("/ideas/:ideaId", async (request) => {
     const user = await requireUser(request);
-    const [row] = await dataDb.select({ idea: schema.ideas, userId: schema.projects.userId }).from(schema.ideas).innerJoin(schema.projects, eq(schema.projects.id, schema.ideas.projectId)).where(eq(schema.ideas.id, uuidParam(request.params.ideaId, "Idea")));
-    if (!row || row.userId !== user.id) throw notFound("Idea");
+    const [row] = await dataDb.select({ idea: schema.ideas, project: { id: schema.projects.id, userId: schema.projects.userId } }).from(schema.ideas).innerJoin(schema.projects, eq(schema.projects.id, schema.ideas.projectId)).where(eq(schema.ideas.id, uuidParam(request.params.ideaId, "Idea")));
+    await requireAccess(user, row?.project, "Idea");
+    if (!row) throw notFound("Idea");
     const input = parseChanges(
       z.object({
         title: z.string().trim().min(1).max(200).optional(),
@@ -95,8 +97,9 @@ export async function creationRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { ideaId: string } }>("/ideas/:ideaId", async (request) => {
     const user = await requireUser(request);
-    const [row] = await dataDb.select({ id: schema.ideas.id, userId: schema.projects.userId }).from(schema.ideas).innerJoin(schema.projects, eq(schema.projects.id, schema.ideas.projectId)).where(eq(schema.ideas.id, uuidParam(request.params.ideaId, "Idea")));
-    if (!row || row.userId !== user.id) throw notFound("Idea");
+    const [row] = await dataDb.select({ id: schema.ideas.id, project: { id: schema.projects.id, userId: schema.projects.userId } }).from(schema.ideas).innerJoin(schema.projects, eq(schema.projects.id, schema.ideas.projectId)).where(eq(schema.ideas.id, uuidParam(request.params.ideaId, "Idea")));
+    await requireAccess(user, row?.project, "Idea");
+    if (!row) throw notFound("Idea");
     await dataDb.delete(schema.ideas).where(eq(schema.ideas.id, row.id));
     return { ok: true };
   });
@@ -104,7 +107,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // ── Creations ──────────────────────────────────────────────────────────
   app.get<{ Params: { projectId: string } }>("/projects/:projectId/creations", async (request) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const { type } = parse(z.object({ type: z.enum(TYPES).optional() }), request.query);
     const rows = await dataDb
       .select()
@@ -137,7 +140,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // Writes a new creation from an idea or a brief. Takes 10–30 seconds (one writing call).
   app.post<{ Params: { projectId: string } }>("/projects/:projectId/creations", async (request, reply) => {
     const user = await requireUser(request);
-    const project = await requireProject(user.id, request.params.projectId);
+    const project = await requireProject(user, request.params.projectId);
     const brand = readyBrand(project);
     const input = parse(
       z.object({
@@ -158,7 +161,7 @@ export async function creationRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
     const user = await requireUser(request);
-    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const { creation } = await requireCreation(user, request.params.creationId);
     const renders = await dataDb.select().from(schema.renders).where(eq(schema.renders.creationId, creation.id)).orderBy(desc(schema.renders.createdAt)).limit(20);
     const approval = (await approvalsOf([creation.id])).get(creation.id) ?? null;
     return { ok: true, data: { ...creation, renders, approval } };
@@ -168,7 +171,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // into edits; only the pictures and clips they touch are made again on the next render.
   app.post<{ Params: { creationId: string } }>("/creations/:creationId/chat", async (request) => {
     const user = await requireUser(request);
-    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { creation, project } = await requireCreation(user, request.params.creationId);
     if (creation.status === "rendering") throw renderingConflict();
     const brand = readyBrand(project);
     const input = parse(
@@ -178,7 +181,7 @@ export async function creationRoutes(app: FastifyInstance) {
       }),
       request.body,
     );
-    const hybrid = await getHybridApi({ userId: user.id, projectId: project.id, feature: "write.chat" });
+    const hybrid = await getHybridApi({ userId: project.userId, projectId: project.id, feature: "write.chat" });
     const spec = creationSpec.parse(creation.spec);
     const made = await dataDb
       .select({ target: schema.mediaJobs.target, kind: schema.mediaJobs.kind, model: schema.mediaJobs.model, prompt: schema.mediaJobs.prompt, assetId: schema.mediaJobs.assetId, params: schema.mediaJobs.params })
@@ -202,7 +205,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // voice lines and music. The production view polls this while a render runs.
   app.get<{ Params: { creationId: string } }>("/creations/:creationId/production", async (request) => {
     const user = await requireUser(request);
-    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const { creation } = await requireCreation(user, request.params.creationId);
     const jobs = await dataDb
       .select({
         id: schema.mediaJobs.id,
@@ -230,7 +233,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // Saves edits (text, layouts, pictures, timing, audio). The checks run again on every save.
   app.put<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
     const user = await requireUser(request);
-    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { creation, project } = await requireCreation(user, request.params.creationId);
     const { revision, ...input } = parse(
       z.object({
         spec: creationSpec.optional(),
@@ -261,7 +264,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // so it can also be moved while it renders.
   app.patch<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
     const user = await requireUser(request);
-    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const { creation } = await requireCreation(user, request.params.creationId);
     const input = parse(z.object({ plannedFor: plannedDay.nullable() }), request.body);
     const [updated] = await dataDb
       .update(schema.creations)
@@ -274,7 +277,7 @@ export async function creationRoutes(app: FastifyInstance) {
 
   app.delete<{ Params: { creationId: string } }>("/creations/:creationId", async (request) => {
     const user = await requireUser(request);
-    const { creation } = await requireCreation(user.id, request.params.creationId);
+    const { creation } = await requireCreation(user, request.params.creationId);
     await dataDb.delete(schema.creations).where(eq(schema.creations.id, creation.id));
     return { ok: true };
   });
@@ -282,7 +285,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // A live preview of one scene as HTML, for the editor (no render, nothing spent). Assets load from the API.
   app.get<{ Params: { creationId: string } }>("/creations/:creationId/preview", async (request, reply) => {
     const user = await requireUser(request);
-    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { creation, project } = await requireCreation(user, request.params.creationId);
     const query = parse(z.object({ scene: z.coerce.number().int().min(0).default(0), format: z.enum(FORMATS).optional() }), request.query);
     const brand = readyBrand(project);
     const ids = new Set<string>();
@@ -303,7 +306,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // The same creation in another language, as a copy that reuses its pictures, clips and music.
   app.post<{ Params: { creationId: string } }>("/creations/:creationId/translate", async (request, reply) => {
     const user = await requireUser(request);
-    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { creation, project } = await requireCreation(user, request.params.creationId);
     const { language } = parse(z.object({ language: z.enum(LANGUAGE_KEYS) }), request.body);
     const { creation: made, notes, costUsd } = await translateCreation(project, creation, language);
     return reply.status(201).send({ ok: true, data: { ...made, notes }, costUsd });
@@ -312,7 +315,7 @@ export async function creationRoutes(app: FastifyInstance) {
   // ── Renders ────────────────────────────────────────────────────────────
   app.post<{ Params: { creationId: string } }>("/creations/:creationId/renders", async (request, reply) => {
     const user = await requireUser(request);
-    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { creation, project } = await requireCreation(user, request.params.creationId);
     const brand = readyBrand(project);
     const input = parse(
       z.object({
@@ -331,8 +334,9 @@ export async function creationRoutes(app: FastifyInstance) {
 
   app.get<{ Params: { renderId: string } }>("/renders/:renderId", async (request) => {
     const user = await requireUser(request);
-    const [row] = await dataDb.select({ render: schema.renders, userId: schema.projects.userId }).from(schema.renders).innerJoin(schema.projects, eq(schema.projects.id, schema.renders.projectId)).where(eq(schema.renders.id, uuidParam(request.params.renderId, "Render")));
-    if (!row || row.userId !== user.id) throw notFound("Render");
+    const [row] = await dataDb.select({ render: schema.renders, project: { id: schema.projects.id, userId: schema.projects.userId } }).from(schema.renders).innerJoin(schema.projects, eq(schema.projects.id, schema.renders.projectId)).where(eq(schema.renders.id, uuidParam(request.params.renderId, "Render")));
+    await requireAccess(user, row?.project, "Render");
+    if (!row) throw notFound("Render");
     return { ok: true, data: row.render };
   });
 }

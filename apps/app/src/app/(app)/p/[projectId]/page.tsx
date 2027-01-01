@@ -199,7 +199,7 @@ export default function BrandPage() {
             Try again
           </Button>
         </Card>
-        <DeleteProject project={p} />
+        {p.role === "owner" && <DeleteProject project={p} />}
       </>
     );
   }
@@ -482,7 +482,7 @@ export default function BrandPage() {
         </div>
       )}
       {save.error && <ErrorNote error={save.error} />}
-      <DeleteProject project={p} />
+      {p.role === "owner" && <DeleteProject project={p} />}
     </>
   );
 }
