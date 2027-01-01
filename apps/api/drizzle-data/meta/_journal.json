@@ -57,6 +57,13 @@
       "when": 1798782036723,
       "tag": "0007_ordinary_naoko",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798782477985,
+      "tag": "0008_chunky_nomad",
+      "breakpoints": true
     }
   ]
 }

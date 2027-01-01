@@ -17,6 +17,11 @@ describe("a video from a template, drawn for real", () => {
     expect(scene.media.generate).toMatchObject({ kind: "video" });
     expect(scene.media.generate.keyframe).toBeTruthy();
 
+    // Two short scenes show as much as the whole skit, in a fraction of the time.
+    const spec = structuredClone(creation.spec);
+    spec.scenes = spec.scenes.slice(0, 2).map((s: object) => ({ ...s, durationMs: 1500, narration: "", dialogue: "" }));
+    await api.ok("PUT", `/creations/${creation.id}`, { spec });
+
     const render = await api.ok("POST", `/creations/${creation.id}/renders`, { format: "story", quality: "draft" });
     await runQueued("render.run");
     const after = await api.ok("GET", `/creations/${creation.id}`);

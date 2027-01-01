@@ -4,6 +4,14 @@ import { computeCost, estimateCost, pricing } from './pricing';
 import type { HybridEndpoint } from './types/index';
 
 describe('estimateCost', () => {
+  it('prices Google reviews by how many are asked for', () => {
+    const place_id = 'ChIJ';
+    expect(estimateCost('/v1/maps/reviews', { place_id })).toMatchObject({ min: 0.0175, max: 0.0175, exact: true });
+    expect(estimateCost('/v1/maps/reviews', { place_id, depth: 1000 }).max).toBe(0.0325);
+    expect(computeCost('/v1/maps/reviews', { place_id, depth: 100 }, {})).toEqual({ costUsd: 0.025, costEstimated: true });
+    expect(estimateCost('/v1/maps/search', { query: 'bakery' }).max).toBe(0.07);
+  });
+
   it('returns the documented flat scrape prices', () => {
     const flat: Array<[HybridEndpoint, number]> = [
       ['/v1/scrape', 0.01],

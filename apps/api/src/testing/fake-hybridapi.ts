@@ -126,6 +126,32 @@ function handle(pathname: string, body: any): unknown {
       return { url: body.url, statusCode: 200, content: "<html><head><title>Rendered</title></head><body><h1>Rendered</h1></body></html>", format: "html" };
     case "/v1/scrape/extract":
       return { url: body.url, extracted: {} };
+    case "/v1/maps/search":
+      return {
+        query: body.query,
+        totalResults: 2,
+        results: [
+          { id: "ChIJfakeOtherPlace01", name: "Another Bakery", address: "9 Oak St, Dallas", website: "https://another.example", rating: 4.1, userRatingCount: 12 },
+          { id: "ChIJfakeCrumbPlace01", name: "Crumb & Co", address: "12 Main St, Austin", website: "https://www.crumbandco.example/visit", rating: 4.8, userRatingCount: 214, googleMapsUrl: "https://maps.google.com/?cid=1" },
+        ],
+      };
+    case "/v1/maps/reviews": {
+      const review = (reviewId: string, rating: number, author: string, text: string | null, day: string) => ({ reviewId, rating, author, text, timestamp: `2026-07-${day} 15:55:22 +00:00`, reviewUrl: `https://www.google.com/maps/reviews/${reviewId}` });
+      return {
+        placeId: body.place_id,
+        name: "Crumb & Co",
+        rating: 4.8,
+        totalReviews: 214,
+        reviewCount: 5,
+        reviews: [
+          review("r1", 5, "Ana Maria Ruiz", "The best sourdough in Austin.\nStill warm at 7am!", "23"),
+          review("r2", 5, "Scott Dawson", "We have ordered the bread subscription for 3 years and it has never once been late. My kids fight over the heel of the loaf every single Saturday morning, and the staff know us all by name. Parking can be tricky on weekends.", "20"),
+          review("r3", 4, "Priya", "Lovely rye, friendly staff and very quick pickup.", "11"),
+          review("r4", 5, "No Words", null, "10"),
+          review("r5", 2, "Grumpy Gus", "They were out of croissants when I came by at noon.", "09"),
+        ],
+      };
+    }
     case "/v1/ai/chat": {
       const format = body.responseFormat as { type?: string; json_schema?: { name?: string; schema?: JsonSchema } } | undefined;
       const content = format?.json_schema?.schema ? JSON.stringify(sampleFromSchema(format.json_schema.schema, format.json_schema.name)) : "A short sample answer.";
