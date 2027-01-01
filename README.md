@@ -49,7 +49,7 @@ Open source and self-hostable. Bring your own [HybridAPI](https://www.hybridapi.
 - 🏆 **Models picked by testing.** 18 image, 17 video and 16 voice models were tried on the same prompts. The defaults are the best for the price: GPT Image 2, Veo 3.1 Lite, Grok Imagine Video, ElevenLabs v4 and Lyria 3.
 - 🔤 **Real text, never garbled.** Titles and captions are real text in your brand's fonts. Characters stay the same from scene to scene: each is drawn once as a reference sheet.
 - 💬 **Change it by chat.** "Make it blue", "the owl wears a red scarf", "shorter voiceover": only what the change touches is made again.
-- 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed.
+- 🔓 **Open source, all of it.** The app, the API, the renderer and the agent server are MIT licensed. They build on [third-party parts](THIRD_PARTY_NOTICES.md) with their own licences.
 - 💸 **No surprise bills.** Pay HybridAPI per use with your own key. Generated pieces are kept, so re-rendering after an edit only pays for what is new.
 - 🤖 **Agents included.** 20 MCP tools, a REST API and a Claude plugin with ready-made skills.
 
@@ -126,6 +126,8 @@ One image runs everything: Postgres, the API with its MCP server, background wor
 
 The [self-hosting guide](https://openpromo.gg/docs/self-hosting) covers servers, updates, backups and every setting.
 
+The dashboard has no analytics. Browsers using it do contact two outside services by default: `cdn.openpromo.gg` for the template gallery's example pictures and videos, and Google Fonts for scene previews. Like any website, both see the visitor's IP address.
+
 ## 🤖 Connect your AI agent
 
 The MCP server gives agents the whole workflow as 20 tools: read and edit the brand, browse templates, write ideas, write creations and edit them by chat, render, and fetch the files. Paid tools say what they cost.
@@ -154,7 +156,7 @@ Set `OPENPROMO_MCP_URL` to point it at a self-hosted install.
 
 ## 💳 What it costs
 
-The software is free. Generation runs on your own [HybridAPI](https://www.hybridapi.com/?ref=openpromo) key, at HybridAPI's prices:
+The software is free. Generation runs on your own [HybridAPI](https://www.hybridapi.com/?ref=openpromo) key, at HybridAPI's prices. (Our links to HybridAPI carry `ref=openpromo`, which tells them you came from here.)
 
 | Step | Typical cost |
 |---|---|
@@ -191,6 +193,8 @@ plugins/openpromo Claude plugin: MCP connection and skills
 
 ## 🔐 Security
 
+Found a vulnerability? Please [report it privately](SECURITY.md).
+
 - Stored HybridAPI keys are encrypted at rest with AES-256-GCM (`ENCRYPTION_KEY`) and never returned by the API. API keys are stored as SHA-256 hashes and shown once.
 - OAuth for MCP clients: dynamic client registration and PKCE (S256), exact redirect URIs, single-use codes, one-hour access tokens, rotating refresh tokens stored as hashes.
 - The website reader refuses private, loopback and metadata addresses for every request a page makes, including redirects and sub-resources. Pages load through a proxy that checks each address as it connects, so a DNS answer that changes in between does not get through.
@@ -199,14 +203,14 @@ plugins/openpromo Claude plugin: MCP connection and skills
 
 ## 🙏 Built on
 
-[Hyperframes](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders HTML compositions to video. [Puppeteer](https://pptr.dev), [FFmpeg](https://ffmpeg.org), [sharp](https://sharp.pixelplumbing.com) and [GSAP](https://gsap.com) do the rest.
+[Hyperframes](https://github.com/heygen-com/hyperframes) (Apache-2.0) renders HTML compositions to video. [Puppeteer](https://pptr.dev), [FFmpeg](https://ffmpeg.org), [sharp](https://sharp.pixelplumbing.com) and [GSAP](https://gsap.com) do the rest. GSAP is free to use but not open source; see [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## 🤝 Contributing
 
-Clear [issues](https://github.com/duckduckdeploy/openpromo/issues) are the most useful contribution: what you did, what you expected and what happened. For code, run `pnpm typecheck` and `pnpm test` before opening a pull request.
+Clear [issues](https://github.com/duckduckdeploy/openpromo/issues) are the most useful contribution: what you did, what you expected and what happened. For code, start with [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part follows the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## 📄 Licence
 
-[MIT](LICENSE). Use it, change it, host it.
+[MIT](LICENSE) for OpenPromo's own code. Use it, change it, host it. Libraries and fonts keep [their own licences](THIRD_PARTY_NOTICES.md).
 
 <p align="center"><sub>Made in the open · <a href="https://openpromo.gg">openpromo.gg</a> · <a href="https://github.com/duckduckdeploy/openpromo">⭐ Star on GitHub</a></sub></p>

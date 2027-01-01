@@ -27,7 +27,7 @@ x-build: &build
 
 services:
   postgres:
-    image: postgres:17
+    image: postgres:17@sha256:00bac32e99d4924150fa2a55aa5ae7ef0cea493b04f9484af55219ca20152a57
     restart: unless-stopped
     environment:
       POSTGRES_USER: openpromo
@@ -112,7 +112,7 @@ services:
   # HTTPS for a server with a domain: certificates from Let's Encrypt, renewed automatically.
   # Point OPENPROMO_DOMAIN, app.OPENPROMO_DOMAIN and api.OPENPROMO_DOMAIN at the server first.
   caddy:
-    image: caddy:2
+    image: caddy:2@sha256:ba5419d52b77fc3e52d78418342ed27f009d9d36dbae790d12a5dfbbde1b4ab7
     profiles: ["https"]
     restart: unless-stopped
     depends_on: [app, web, api]
