@@ -126,7 +126,7 @@ export const usageLog = pgTable(
     ms: integer("ms"),
     createdAt: createdAt(),
   },
-  (t) => [index("usage_user_time_idx").on(t.userId, t.createdAt)],
+  (t) => [index("usage_user_time_idx").on(t.userId, t.createdAt), index("usage_project_time_idx").on(t.projectId, t.createdAt)],
 );
 
 // ── OAuth for MCP clients (ChatGPT and others) ──────────────────────────────

@@ -74,7 +74,7 @@ function buildServer(app: FastifyInstance, authorization: string): McpServer {
   tool("get_balance", "Remaining HybridAPI balance, and this month's spend and limit. Free.", {}, () => rest("GET", "/balance"), true);
   tool(
     "get_usage",
-    "What OpenPromo has spent with the user's HybridAPI key this month, by feature and by day, with the 10 latest calls. Free.",
+    "What OpenPromo has spent with the user's HybridAPI key this month, by feature, by day and by project (with each project's monthly limit, which only the user can change), with the 10 latest calls. Free.",
     {},
     async () => {
       const usage = (await rest("GET", "/usage")) as Json;

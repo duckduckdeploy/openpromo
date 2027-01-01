@@ -113,13 +113,20 @@ export async function accountRoutes(app: FastifyInstance) {
       .where(mine)
       .groupBy(sql`1`)
       .orderBy(sql`1`);
+    const spentBy = await db
+      .select({ projectId: schema.usageLog.projectId, costUsd: sql<number>`round(sum(${schema.usageLog.costUsd})::numeric, 4)::float8` })
+      .from(schema.usageLog)
+      .where(mine)
+      .groupBy(schema.usageLog.projectId);
+    const projects = await dataDb.select({ id: schema.projects.id, name: schema.projects.name, budgetUsd: schema.projects.monthlyBudgetUsd }).from(schema.projects).where(eq(schema.projects.userId, user.id)).orderBy(schema.projects.name);
+    const byProject = projects.map((p) => ({ projectId: p.id, name: p.name, costUsd: spentBy.find((s) => s.projectId === p.id)?.costUsd ?? 0, budgetUsd: p.budgetUsd }));
     const recent = await db
       .select()
       .from(schema.usageLog)
       .where(eq(schema.usageLog.userId, user.id))
       .orderBy(desc(schema.usageLog.createdAt))
       .limit(50);
-    return { ok: true, data: { since, total: total ?? { costUsd: 0, calls: 0 }, byFeature, byDay, recent } };
+    return { ok: true, data: { since, total: total ?? { costUsd: 0, calls: 0 }, byFeature, byDay, byProject, recent } };
   });
 
   // The HybridAPI account balance (free to read) next to this month's spend and limit.

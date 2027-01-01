@@ -4,7 +4,7 @@ import type { FastifyInstance } from "fastify";
 import { z } from "zod";
 import { dataDb, db, schema } from "../db";
 import { dispatch } from "../jobs/dispatch";
-import { requireProject, requireUser } from "../lib/context";
+import { requireProject, requireSessionUser, requireUser } from "../lib/context";
 import { AppError, badRequest, conflict, parse, parseChanges } from "../lib/errors";
 import { deleteProjectFiles } from "../lib/media-store";
 import { ingestGuardOptions } from "../lib/ingest-guard";
@@ -119,6 +119,16 @@ export async function projectRoutes(app: FastifyInstance) {
       request.body,
     );
     const [updated] = await dataDb.update(schema.projects).set(input).where(eq(schema.projects.id, project.id)).returning();
+    return { ok: true, data: updated };
+  });
+
+  // The project's own monthly limit. Like the account's, it is set in the dashboard only: an agent
+  // with an API key cannot raise it.
+  app.put<{ Params: { projectId: string } }>("/projects/:projectId/budget", async (request) => {
+    const user = await requireSessionUser(request);
+    const project = await requireProject(user.id, request.params.projectId);
+    const { monthlyBudgetUsd } = parse(z.object({ monthlyBudgetUsd: z.number().positive().max(100000).nullable() }), request.body);
+    const [updated] = await dataDb.update(schema.projects).set({ monthlyBudgetUsd }).where(eq(schema.projects.id, project.id)).returning();
     return { ok: true, data: updated };
   });
 

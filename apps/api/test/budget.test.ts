@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { runMediaJob } from "@openpromo/hybridapi";
 import { dataDb, schema } from "../src/db";
 import { getHybridApi, monthSpend } from "../src/lib/hybridapi";
-import { readyUser } from "./client";
+import { client, readyUser } from "./client";
 import { harness } from "./harness";
 
 async function settled(userId: string, total: number) {
@@ -102,5 +102,35 @@ describe("monthly budget", () => {
     expect(result.file?.mimeType).toBe("image/png");
     await settled(userId, 0.04);
     expect(await monthSpend(userId)).toBeCloseTo(0.04, 6);
+  });
+
+  it("holds each project to its own limit, within the account's", async () => {
+    const { api, userId, project } = await readyUser();
+    const other = await api.ok("POST", "/projects", { url: "https://93.184.216.34/other" });
+    await api.ok("PUT", `/projects/${project.id}/budget`, { monthlyBudgetUsd: 0.04 });
+    const one = await getHybridApi({ userId, projectId: project.id, feature: "test" });
+    const two = await getHybridApi({ userId, projectId: other.id, feature: "test" });
+    const page = { url: "https://example.com" };
+    // Together they would pass the project's limit, so one of them is refused.
+    const results = await Promise.allSettled([one.scrape.stealth(page), one.scrape.stealth(page)]);
+    expect(results.map((r) => r.status).sort()).toEqual(["fulfilled", "rejected"]);
+    expect((results.find((r) => r.status === "rejected") as PromiseRejectedResult).reason).toMatchObject({ code: "budget_reached", message: expect.stringContaining("the monthly limit for Acme of $0.04") });
+    // Another project is not held back by it, but the account's limit covers both.
+    await two.scrape.stealth(page);
+    await settled(userId, 0.06);
+    await api.ok("PUT", "/settings/budget", { monthlyBudgetUsd: 0.06 });
+    await expect(getHybridApi({ userId, projectId: other.id, feature: "test" })).rejects.toMatchObject({ message: expect.stringContaining("Your monthly spending limit of $0.06") });
+
+    const usage = await api.ok("GET", "/usage");
+    expect(usage.byProject.find((p: any) => p.projectId === project.id)).toMatchObject({ name: "Acme", costUsd: 0.03, budgetUsd: 0.04 });
+    expect(usage.byProject.find((p: any) => p.projectId === other.id)).toMatchObject({ costUsd: 0.03, budgetUsd: null });
+  });
+
+  it("lets only the owner set a project's limit, and never with an API key", async () => {
+    const { api, project } = await readyUser();
+    const { key } = await api.ok("POST", "/api-keys", { name: "agent" });
+    expect((await client({ apiKey: key }).put(`/projects/${project.id}/budget`, { monthlyBudgetUsd: 50 })).status).toBe(403);
+    expect((await (await readyUser()).api.put(`/projects/${project.id}/budget`, { monthlyBudgetUsd: 50 })).status).toBe(404);
+    expect((await api.put(`/projects/${project.id}/budget`, { monthlyBudgetUsd: 0 })).status).toBe(400);
   });
 });

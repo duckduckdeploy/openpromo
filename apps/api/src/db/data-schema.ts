@@ -48,6 +48,8 @@ export const projects = pgTable(
     brandUpdatedAt: timestamp("brand_updated_at", { withTimezone: true }),
     // Free-form notes shared with agents over MCP (goals, campaigns, things to avoid).
     context: jsonb("context").$type<Record<string, unknown>>().notNull().default({}),
+    // The most this project may spend in a month, within the account's own limit. Null: no limit of its own.
+    monthlyBudgetUsd: doublePrecision("monthly_budget_usd"),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
