@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { checkCreation, FIT_SCRIPT, imageDocument } from "@openpromo/render";
-import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
+import { CREATION_TYPES, creationSpec, estimateTemplateUsd, FORMAT_KEYS, IDEA_GOALS, isDay, LANGUAGE_KEYS, MEDIA_QUALITY_KEYS, RECIPES, TEMPLATE_GROUPS, TEMPLATE_PREVIEWS, TEMPLATES, type CreationType, type IdeaGoal, type MediaFormat } from "@openpromo/shared";
 import { and, desc, eq, inArray } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -12,6 +12,7 @@ import { getHybridApi } from "../lib/hybridapi";
 import { approvalsOf } from "../services/approvals";
 import { backfillRecipes, chatEdit } from "../services/chat-editor";
 import { createCreation, editRefused, nextRevision, outOfDate, pageTexts, readyBrand, renderingConflict, startRender, unchanged, type Creation } from "../services/creations";
+import { translateCreation } from "../services/translate";
 import { writeIdeas } from "../services/writer";
 
 const TYPES = Object.keys(CREATION_TYPES) as [CreationType, ...CreationType[]];
@@ -297,6 +298,15 @@ export async function creationRoutes(app: FastifyInstance) {
     const html = imageDocument({ brand, spec: creation.spec, format: query.format ?? creation.format, assets: { files }, csp }, query.scene);
     reply.header("content-security-policy", `${csp}; frame-ancestors 'self'`);
     return reply.type("text/html; charset=utf-8").send(html);
+  });
+
+  // The same creation in another language, as a copy that reuses its pictures, clips and music.
+  app.post<{ Params: { creationId: string } }>("/creations/:creationId/translate", async (request, reply) => {
+    const user = await requireUser(request);
+    const { creation, project } = await requireCreation(user.id, request.params.creationId);
+    const { language } = parse(z.object({ language: z.enum(LANGUAGE_KEYS) }), request.body);
+    const { creation: made, notes, costUsd } = await translateCreation(project, creation, language);
+    return reply.status(201).send({ ok: true, data: { ...made, notes }, costUsd });
   });
 
   // ── Renders ────────────────────────────────────────────────────────────

@@ -80,6 +80,7 @@ export const MCP_TOOLS: McpTool[] = [
     does: 'Render a creation to files in the background, at its own size or another one; poll get_render.',
     cost: 'Images $0 unless AI pictures are used ($0.04 – $0.20 each). Videos: voice about $0.01 a scene, music $0.08, AI clips about $0.06 – $0.28 a second in standard quality, a few cents a scene in draft',
   },
+  { name: 'translate_creation', group: 'Creations and renders', does: 'A copy of a creation in another language, reusing its pictures, clips and music.', cost: 'About $0.02 – $0.05; rendering a video pays for a new voiceover' },
   { name: 'get_render', group: 'Creations and renders', does: 'A render’s status and progress, and when done its output, thumbnail and caption file ids.', cost: 'Free' },
   { name: 'get_calendar', group: 'Calendar', does: 'What is planned to be posted between two days: creations, and ideas not made yet.', cost: 'Free' },
   { name: 'plan_post', group: 'Calendar', does: 'Put an idea or a creation on a day, move it, or take it off the calendar.', cost: 'Free' },

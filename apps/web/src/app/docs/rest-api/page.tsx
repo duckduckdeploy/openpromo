@@ -272,6 +272,7 @@ export default function RestApiPage() {
           ['GET /api/projects/:id/export', <span key="ex">What the export pack of some days holds, which posts are missing from it and why, and a link to the zip that works for 24 hours. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/projects/:id/export.zip', <span key="exz">The pack: files and captions in a folder per post, and <code>posts.csv</code>. Query: <code>from</code>, <code>to</code>.</span>],
           ['GET /api/creations/:id/export.zip', 'The same for one creation: its newest file in every size.'],
+          ['POST /api/creations/:id/translate', <span key="tr">A copy in another language, reusing pictures, clips and music. Body: {code('{ "language": "es" }')}. <code>notes</code> names what stays in the first language.</span>],
           ['GET /api/projects/:id/reviews', 'Saved Google reviews, and the business they are from.'],
           ['POST /api/projects/:id/reviews/find', <span key="rf">Find the business on Google Maps ($0.07). Body: {code('{ "query"? }')}.</span>],
           ['POST /api/projects/:id/reviews/refresh', <span key="rr">Read its best reviews (about $0.02). Body: {code('{ "placeId"? }')}, needed the first time. Reviews of 4 and 5 stars with some words are kept, with first name and initial.</span>],

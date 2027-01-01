@@ -154,6 +154,12 @@ function handle(pathname: string, body: any): unknown {
     }
     case "/v1/ai/chat": {
       const format = body.responseFormat as { type?: string; json_schema?: { name?: string; schema?: JsonSchema } } | undefined;
+      // A translation is checked part by part, so it gets one back for each: the same words, marked.
+      if (format?.json_schema?.name === "translation") {
+        const parts = JSON.parse(String(body.messages.at(-1).content).split("PARTS:\n")[1]!) as { id: string; text: string; max: number }[];
+        const content = JSON.stringify({ parts: parts.map(({ id, text, max }) => ({ id, text: `¡${text}`.slice(0, max) })), emphasis: [] });
+        return { model: body.model, message: { role: "assistant", content }, usage: { promptTokens: 120, completionTokens: 80, totalTokens: 200 }, costUsd: 0.02 };
+      }
       const content = format?.json_schema?.schema ? JSON.stringify(sampleFromSchema(format.json_schema.schema, format.json_schema.name)) : "A short sample answer.";
       return { model: body.model, message: { role: "assistant", content }, usage: { promptTokens: 120, completionTokens: 80, totalTokens: 200 }, costUsd: 0.01 };
     }

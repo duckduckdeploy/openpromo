@@ -1,4 +1,4 @@
-import { brandProfile, type BrandProfile } from "@openpromo/shared";
+import { brandProfile, LANGUAGE_KEYS, type BrandProfile } from "@openpromo/shared";
 import { and, asc, desc, eq, ne } from "drizzle-orm";
 import type { FastifyInstance } from "fastify";
 import { z } from "zod";
@@ -115,7 +115,7 @@ export async function projectRoutes(app: FastifyInstance) {
     const user = await requireUser(request);
     const project = await requireProject(user.id, request.params.projectId);
     const input = parseChanges(
-      z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional() }),
+      z.object({ name: z.string().trim().min(1).max(120).optional(), context: z.record(z.string(), z.unknown()).optional(), language: z.enum(LANGUAGE_KEYS).optional() }),
       request.body,
     );
     const [updated] = await dataDb.update(schema.projects).set(input).where(eq(schema.projects.id, project.id)).returning();

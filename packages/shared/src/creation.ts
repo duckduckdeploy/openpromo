@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { LANGUAGE_KEYS } from "./languages";
 
 /**
  * A creation's spec: the source of truth for one image, carousel, reel, promo video or tutorial.
@@ -146,6 +147,8 @@ export const creationSpec = z.object({
   version: z.literal(1).default(1),
   /** The gallery template this was written from (templates/). */
   templateId: z.string().max(60).nullable().default(null),
+  /** The language its words are in, once it was translated. Null: the brand's own. */
+  language: z.enum(LANGUAGE_KEYS).nullable().default(null),
   cast: z.array(castMember).max(4).default([]),
   /** What the AI media was, or will be, made in. Changed when rendering (POST …/renders). */
   mediaQuality: z.enum(MEDIA_QUALITY_KEYS).default("standard"),
