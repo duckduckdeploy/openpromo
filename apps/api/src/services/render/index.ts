@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -6,6 +7,7 @@ import { backdropOf, captionCues, captionLimits, captionPreset, imageDocument, t
 import { clipOptions, CREATION_TYPES, creationSpec, drawsClipsAsStills, getTemplate, imageModelFor, MEDIA_FORMATS, presenterModelFor, speakerOf, speechModelFor, videoModelFor, type BrandProfile, type CreationSpec, type MediaFormat, type MediaRef } from "@openpromo/shared";
 import { nearestAspectRatio } from "@openpromo/hybridapi";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import puppeteer from "puppeteer";
 import { dataDb, schema } from "../../db";
 import { env } from "../../env";
 import { ffmpeg, inputArgs, mediaDurationMs, voicedSpans } from "../../lib/ffmpeg";
@@ -20,20 +22,32 @@ type Render = typeof schema.renders.$inferSelect;
 
 const require = createRequire(import.meta.url);
 
-/** Hyperframes finds ffmpeg and ffprobe on the PATH; in development those come from npm packages. */
-function ensureFfmpegOnPath() {
-  if (process.env.FFMPEG_PATH) {
-    process.env.PATH = [path.dirname(process.env.FFMPEG_PATH), process.env.PATH].join(path.delimiter);
-    return;
+/**
+ * Tells Hyperframes which ffmpeg, ffprobe and Chrome to use. It never takes them from node_modules or
+ * picks an unknown Chrome build by itself, so each is named here. A name that is already set wins.
+ */
+async function nameRenderTools() {
+  const set = (name: string, file: string | null | undefined) => {
+    if (file && !process.env[name] && existsSync(file)) process.env[name] = file;
+  };
+  const configured = process.env.FFMPEG_PATH;
+  if (configured) {
+    // ffprobe is installed next to ffmpeg. Without one there, Hyperframes looks on the PATH.
+    set("HYPERFRAMES_FFMPEG_PATH", configured);
+    set("HYPERFRAMES_FFPROBE_PATH", path.join(path.dirname(configured), `ffprobe${path.extname(configured)}`));
+  } else {
+    try {
+      set("HYPERFRAMES_FFMPEG_PATH", require("ffmpeg-static") as string | null);
+      set("HYPERFRAMES_FFPROBE_PATH", (require("ffprobe-static") as { path: string }).path);
+    } catch {
+      // Not installed: the Docker image has ffmpeg and ffprobe on the PATH already.
+    }
   }
-  const dirs: string[] = [];
-  try {
-    dirs.push(path.dirname(require("ffmpeg-static") as string));
-    dirs.push(path.dirname((require("ffprobe-static") as { path: string }).path));
-  } catch {
-    // Not installed: the Docker image has ffmpeg and ffprobe on the PATH already.
+  if (!process.env.HYPERFRAMES_BROWSER_PATH && !process.env.PRODUCER_HEADLESS_SHELL_PATH) {
+    set("PRODUCER_HEADLESS_SHELL_PATH", await puppeteer.executablePath({ headless: "shell" }));
   }
-  if (dirs.length && !process.env.PATH?.includes(dirs[0]!)) process.env.PATH = [...dirs, process.env.PATH].join(path.delimiter);
+  // "auto" is left to Hyperframes, which also goes without the sandbox where the system refuses it.
+  if (env.CHROME_SANDBOX !== "auto") process.env.HYPERFRAMES_CHROME_SANDBOX ??= env.CHROME_SANDBOX === "true" ? "1" : "0";
 }
 
 // ── Generating what the spec still lacks ──────────────────────────────────
@@ -433,7 +447,7 @@ function movingStills(spec: CreationSpec, files: RenderAssets["files"]): Creatio
 }
 
 async function renderVideo(ctx: Ctx, render: Render, voice: Map<string, Asset>, music: Asset | null) {
-  ensureFfmpegOnPath();
+  await nameRenderTools();
   // Hyperframes allows a page 60 s to load; a reel with a dozen AI clips needs longer on a busy server.
   process.env.PRODUCER_PAGE_NAVIGATION_TIMEOUT_MS ??= "240000";
   process.env.PRODUCER_PLAYER_READY_TIMEOUT_MS ??= "180000";
