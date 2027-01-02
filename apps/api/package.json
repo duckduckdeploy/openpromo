@@ -16,7 +16,7 @@
     "@fastify/cookie": "^11.1.6",
     "@fastify/cors": "^11.4.3",
     "@fastify/multipart": "^10.1.10",
-    "@hyperframes/producer": "0.8.198",
+    "@hyperframes/producer": "0.10.81",
     "@modelcontextprotocol/sdk": "^1.32.3",
     "@openpromo/hybridapi": "workspace:*",
     "@openpromo/render": "workspace:*",
